@@ -56,10 +56,12 @@
           "radius": "Modifica raza de scanare (km)",
           "language": "Limba afisata",
           "add_more": "Adauga punct monitorizat",
-          "radiation_entities": "Senzori de radiatie (optional, µSv/h sau nSv/h)"
+          "radiation_entities": "Senzori de radiatie (optional, µSv/h sau nSv/h)",
+          "alert_radius": "Raza de alerta (km)"
         },
         "data_description": {
-          "radiation_entities": "Alege contoare Geiger sau senzori de radiatie din Home Assistant. Ei alimenteaza avertizarea de radiatie."
+          "radiation_entities": "Alege contoare Geiger sau senzori de radiatie din Home Assistant. Ei alimenteaza avertizarea de radiatie.",
+          "alert_radius": "Avertizarile mai apropiate de atat sunt considerate in zona ta. Cele mai departate alerteaza doar daca se indreapta spre tine."
         }
       }
     }

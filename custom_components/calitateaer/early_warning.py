@@ -7,12 +7,23 @@ import time
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .const import CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, CONF_RADIATION_ENTITIES, DEFAULT_LANGUAGE, DOMAIN
+from .const import (
+    CONF_ALERT_RADIUS,
+    CONF_LANGUAGE,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_RADIATION_ENTITIES,
+    DEFAULT_ALERT_RADIUS,
+    DEFAULT_LANGUAGE,
+    DOMAIN,
+)
 from .engine.detectors_radiation import to_usvh
-from .engine.events import EventLog
+from .engine.events import EventLog, should_notify
 from .engine.geo import distance_km
 from .engine.history import History
+from .engine.messages import advice, summary
 from .engine.runner import evaluate
+from .engine.stability import Stabilizer, build_groups, split_distant
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,11 +44,15 @@ class EarlyWarningManager:
         self.radius_km = float(radius_km)
         language = entry.options.get(CONF_LANGUAGE, entry.data.get(CONF_LANGUAGE, DEFAULT_LANGUAGE))
         self.language = language if language in ENGINE_LANGUAGES else "en"
+        self.alert_radius_km = float(
+            entry.options.get(CONF_ALERT_RADIUS, entry.data.get(CONF_ALERT_RADIUS, DEFAULT_ALERT_RADIUS))
+        )
         self.radiation_entities = list(
             entry.options.get(CONF_RADIATION_ENTITIES, entry.data.get(CONF_RADIATION_ENTITIES, [])) or []
         )
         self.history = History()
         self.log = EventLog()
+        self.stabilizer = Stabilizer()
         self.results: dict[str, dict] = {}
         self._store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.early_warning")
 
@@ -52,6 +67,7 @@ class EarlyWarningManager:
         if stored:
             self.history = History(stored.get("history"))
             self.log = EventLog(stored.get("log"))
+            self.stabilizer = Stabilizer(stored.get("stability"))
 
     async def async_process(self, locations_data: list[dict], all_locations: dict) -> None:
         """Store new readings, evaluate every monitored point and announce changes."""
@@ -61,7 +77,8 @@ class EarlyWarningManager:
             self._process, locations_data, all_locations, radiation, now
         )
         for poi_id, entry in new_entries:
-            self.hass.bus.async_fire(EVENT_TYPE, {"monitored_point": poi_id, **entry})
+            if should_notify(entry):
+                self.hass.bus.async_fire(EVENT_TYPE, {"monitored_point": poi_id, **entry})
         self._store.async_delay_save(self._data_to_save, SAVE_DELAY_SECONDS)
 
     def _process(self, locations_data, all_locations, radiation, now):
@@ -82,7 +99,7 @@ class EarlyWarningManager:
 
         for station_id, name, lat, lon, value in radiation:
             self.history.set_station(station_id, name, lat, lon)
-            self.history.add(station_id, "dose", now - now % 3600 + 3600, value)
+            self.history.add(station_id, "dose", now - now % 3600, value)
 
         self.history.prune(now)
 
@@ -96,8 +113,18 @@ class EarlyWarningManager:
                 self.radius_km,
                 self.language,
             )
-            entries = self.log.update(poi_id, hazards, now, self.language)
-            self.results[poi_id] = {"hazards": hazards, "updated": now}
+            groups = build_groups(hazards, self.alert_radius_km)
+            for record in groups.values():
+                record["summary"] = summary(record, self.language)
+                record["advice"] = advice(record, self.language)
+            warnings, first_run = self.stabilizer.apply(poi_id, groups)
+            entries = self.log.update(poi_id, warnings, now, self.language, initial=first_run)
+            self.results[poi_id] = {
+                "hazards": hazards,
+                "warnings": warnings,
+                "distant": split_distant(groups, warnings),
+                "updated": now,
+            }
             new_entries.extend((poi_id, entry) for entry in entries)
         return new_entries
 
@@ -148,7 +175,11 @@ class EarlyWarningManager:
 
     def _data_to_save(self) -> dict:
         """Snapshot written to storage."""
-        return {"history": self.history.to_dict(), "log": self.log.to_dict()}
+        return {
+            "history": self.history.to_dict(),
+            "log": self.log.to_dict(),
+            "stability": self.stabilizer.to_dict(),
+        }
 
     async def async_remove(self) -> None:
         """Delete stored history when the integration is removed."""

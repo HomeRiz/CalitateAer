@@ -84,4 +84,4 @@ RADIATION = {
     "source": "heuristic; typical background 0.05-0.2 µSv/h",
 }
 
-STATION = {"silent_hours": 6, "stuck_hours": 6}
+STATION = {"silent_hours": 6, "stuck_hours": 12}

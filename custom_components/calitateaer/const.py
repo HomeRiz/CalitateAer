@@ -29,6 +29,8 @@ DEFAULT_RECENT_INTERVAL_CODE = "3h"
 DEFAULT_RECENT_POLL_HOURS = 1
 SEED_INTERVAL_CODE = "24h"
 CONF_RADIATION_ENTITIES = "radiation_entities"
+CONF_ALERT_RADIUS = "alert_radius"
+DEFAULT_ALERT_RADIUS = 25
 
 # National map data (for the CalitateAer Map Card).
 # When enabled, the coordinator makes ONE root-network request

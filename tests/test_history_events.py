@@ -68,9 +68,10 @@ def test_log_explains_lifecycle():
     assert "wind shifted" in lost[0]["message"]
 
     ended = log.update("home", [], NOW + 10800)
-    assert ended[0]["event"] == "ended"
+    assert ended[0]["event"] == "all_clear"
+    assert ended[0]["importance"] == "major"
     assert len(log.recent("home")) == 6
-    assert EventLog(log.to_dict()).recent("home")[0]["event"] == "ended"
+    assert EventLog(log.to_dict()).recent("home")[0]["event"] == "all_clear"
 
 
 def test_romanian_messages_and_eta_text():
@@ -89,3 +90,13 @@ def test_units_are_normalised():
     assert to_engine_unit("co", 1.2, "mg/m³") == 1.2
     assert to_engine_unit("benzene", 0.005, "mg/m3") == 5.0
     assert to_engine_unit("temp", 20.0, "°C") == 20.0
+
+
+def test_packed_storage_round_trips_with_gaps():
+    history = History()
+    history.set_station("1", "A", 44.0, 26.0)
+    history.add("1", "pm10", NOW - 5 * 3600, 12.34567)
+    history.add("1", "pm10", NOW, 20.0)
+    packed = history.to_dict()
+    assert packed["hourly"]["1"]["pm10"]["v"] == [12.346, None, None, None, None, 20.0]
+    assert History(packed).series("1", "pm10") == [(NOW - 5 * 3600, 12.346), (NOW, 20.0)]

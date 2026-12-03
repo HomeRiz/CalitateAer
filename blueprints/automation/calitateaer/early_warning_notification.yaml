@@ -2,49 +2,112 @@ blueprint:
   name: RNMCA Early Warning Notification
   author: HomeRiz
   description: >
-    Notify when a CalitateAer early-warning sensor enters watch or warning state.
-    The notification uses the sensor attributes for the top event, direction,
-    and estimated arrival time when available.
+    Send a phone notification when the CalitateAer early-warning system reports
+    something that matters: a warning in your area, a hazard heading your way,
+    or an all clear. Small changes in readings never notify. Pick how important
+    an event must be, which categories you care about, and quiet hours.
+    Each category replaces its previous notification instead of stacking up.
   source_url: https://github.com/HomeRiz/CalitateAer/blob/main/blueprints/automation/calitateaer/early_warning_notification.yaml
   domain: automation
   input:
-    warning_sensor:
-      name: Early-warning sensor
-      description: >
-        Select one RNMCA early-warning sensor created for a monitored point.
-      selector:
-        entity:
-          filter:
-            - domain: sensor
-          multiple: false
     notify_service:
       name: Notify service
-      description: >
-        Use a notify service such as notify.mobile_app_your_phone.
+      description: For example notify.mobile_app_your_phone
       selector:
         text:
+    minimum_importance:
+      name: Minimum importance
+      description: >
+        Major covers warnings in your area, hazards arriving within 3 hours and
+        all clears. Minor also covers watches starting or ending.
+      default: major
+      selector:
+        select:
+          options:
+            - label: Major only
+              value: major
+            - label: Major and minor
+              value: minor
+    categories:
+      name: Categories
+      default: [air, rain, storm, heat, cold, fog, drought, radiation]
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Air quality
+              value: air
+            - label: Rain and flood
+              value: rain
+            - label: Storm
+              value: storm
+            - label: Heat
+              value: heat
+            - label: Cold and ice
+              value: cold
+            - label: Fog
+              value: fog
+            - label: Drought
+              value: drought
+            - label: Radiation
+              value: radiation
+    quiet_start:
+      name: Quiet hours start
+      default: "22:30:00"
+      selector:
+        time:
+    quiet_end:
+      name: Quiet hours end
+      default: "07:00:00"
+      selector:
+        time:
+    warnings_break_quiet_hours:
+      name: Warnings break quiet hours
+      description: Severity warning still notifies during quiet hours.
+      default: true
+      selector:
+        boolean:
 
 mode: queued
 max: 10
 
 trigger:
-  - platform: state
-    entity_id: !input warning_sensor
+  - platform: event
+    event_type: calitateaer_warning
+
+variables:
+  minimum_importance: !input minimum_importance
+  categories: !input categories
+  quiet_start: !input quiet_start
+  quiet_end: !input quiet_end
+  warnings_break_quiet_hours: !input warnings_break_quiet_hours
+  rank:
+    info: 0
+    minor: 1
+    major: 2
+  data: "{{ trigger.event.data }}"
+  in_quiet_hours: >-
+    {% set now_t = now().strftime('%H:%M:%S') %}
+    {% if quiet_start <= quiet_end %}
+      {{ quiet_start <= now_t < quiet_end }}
+    {% else %}
+      {{ now_t >= quiet_start or now_t < quiet_end }}
+    {% endif %}
 
 condition:
   - condition: template
     value_template: >-
-      {{
-        trigger.to_state is not none
-        and trigger.to_state.state in ['watch', 'warning']
-        and (trigger.from_state is none or trigger.from_state.state != trigger.to_state.state)
-      }}
+      {{ rank.get(data.importance, 0) >= rank[minimum_importance]
+         and data.category in categories
+         and (not in_quiet_hours or (warnings_break_quiet_hours and data.severity == 'warning' and data.event != 'all_clear')) }}
 
 action:
   - service: !input notify_service
     data:
-      title: "RNMCA {{ trigger.to_state.attributes.state_label | default(trigger.to_state.state) | title }}"
+      title: >-
+        {{ 'RNMCA' }} {{ data.severity | default('', true) | upper if data.event != 'all_clear' else '' }}
       message: >-
-        {{ trigger.to_state.attributes.top_event_summary | default('RNMCA early warning active.', true) }}
-        Direction: {{ trigger.to_state.attributes.primary_direction_from_poi | default('unknown', true) }}.
-        ETA: {{ trigger.to_state.attributes.primary_eta_minutes | default('unknown', true) }} minutes.
+        {{ data.message }}{% if data.advice and data.event != 'all_clear' %} {{ data.advice }}{% endif %}
+      data:
+        tag: "calitateaer_{{ data.monitored_point }}_{{ data.group }}"
+        group: calitateaer

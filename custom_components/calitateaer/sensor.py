@@ -11,8 +11,6 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
-    CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
-    CONCENTRATION_MILLIGRAMS_PER_CUBIC_METER,
     EntityCategory,
     PERCENTAGE,
     UnitOfPressure,
@@ -20,6 +18,17 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
+
+try:
+    from homeassistant.const import UnitOfDensity
+
+    CONCENTRATION_MICROGRAMS_PER_CUBIC_METER = UnitOfDensity.MICROGRAMS_PER_CUBIC_METER
+    CONCENTRATION_MILLIGRAMS_PER_CUBIC_METER = UnitOfDensity.MILLIGRAMS_PER_CUBIC_METER
+except (ImportError, AttributeError):
+    from homeassistant.const import (
+        CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
+        CONCENTRATION_MILLIGRAMS_PER_CUBIC_METER,
+    )
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -832,6 +841,13 @@ class CalitateAerAreaMeasurementSensor(CoordinatorEntity, SensorEntity):
 class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
     """Representation of a monitored point early-warning summary."""
 
+    _unrecorded_attributes = frozenset({"events", "distant_events", "limits"})
+
+    @property
+    def available(self):
+        """Stay available with the last evaluation while the API has a hiccup."""
+        return self._engine_hazards() is not None or super().available
+
     def __init__(self, coordinator, poi, index):
         """Initialize the early-warning sensor."""
         super().__init__(coordinator)
@@ -854,7 +870,7 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
         """Hazards from the early-warning engine, or None before its first run."""
         manager = getattr(self.coordinator, "warnings", None)
         result = manager.result(self.poi) if manager else None
-        return None if result is None else result["hazards"]
+        return None if result is None else result.get("warnings", [])
 
     @property
     def native_value(self):
@@ -898,6 +914,9 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
         relevant = [item for item in hazards if item["category"] != "station"]
         state = overall_state(relevant)
         items = [compact(item) for item in relevant]
+        manager = getattr(self.coordinator, "warnings", None)
+        result = manager.result(self.poi) if manager else None
+        distant = [compact(item) for item in (result or {}).get("distant", []) if item["category"] != "station"]
         top = items[0] if items else {}
         coming = [item for item in items if item["approaching"] and item["eta_minutes"] is not None]
         soonest = min(coming, key=lambda item: item["eta_minutes"], default=None)
@@ -917,6 +936,9 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
             "primary_eta_minutes": soonest["eta_minutes"] if soonest else None,
             "top_event_summary": top.get("summary"),
             "events": items,
+            "distant_events": distant,
+            "advice": top.get("advice"),
+            "stale": not self.coordinator.last_update_success,
             "limits": {
                 key: {"watch": limits["watch"], "warning": limits["warning"], "unit": limits["unit"]}
                 for key, limits in AIR.items()

@@ -13,7 +13,8 @@ from ..national import classify_parameter, normalize
 
 LOCAL_TZ = ZoneInfo("Europe/Bucharest")
 HOUR = 3600
-HOURLY_RETENTION_HOURS = 24 * 10
+HOURLY_RETENTION_HOURS = 24 * 8
+SKIPPED_KEYS = {"no", "nox"}
 DAILY_RETENTION_DAYS = 400
 
 _EXTRA_KEYS = {
@@ -55,8 +56,11 @@ def to_engine_unit(key: str, value: float, unit) -> float:
 
 def parse_time(value) -> int | None:
     """Return epoch seconds for an API dateTime string, or None."""
-    if not value:
+    if value is None or value == "":
         return None
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        seconds = value / 1000.0 if value > 1e11 else float(value)
+        return int(seconds)
     try:
         moment = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
@@ -81,17 +85,17 @@ class History:
     def __init__(self, data: dict | None = None) -> None:
         data = data or {}
         self.stations: dict[str, dict] = data.get("stations", {})
-        self.hourly: dict[str, dict[str, dict[str, float]]] = data.get("hourly", {})
+        self.hourly: dict[str, dict[str, dict[str, float]]] = _unpack_hourly(data.get("hourly", {}))
         self.daily: dict[str, dict[str, dict[str, float]]] = data.get("daily", {})
         self.first_seen: int | None = data.get("first_seen")
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable snapshot."""
         return {
-            "version": 1,
+            "version": 2,
             "first_seen": self.first_seen,
             "stations": self.stations,
-            "hourly": self.hourly,
+            "hourly": _pack_hourly(self.hourly),
             "daily": self.daily,
         }
 
@@ -131,7 +135,7 @@ class History:
                 if "mobil" in normalize(item.get("measurementValueName")):
                     continue
                 key = reading_key(item.get("parameter"))
-                if key is None:
+                if key is None or key in SKIPPED_KEYS:
                     continue
                 try:
                     value = float(item.get("usedValue", item.get("value")))
@@ -209,3 +213,40 @@ class History:
             summary["wind_max"] = round(max(values["wind_speed"]), 2)
         if summary:
             self.daily.setdefault(station_id, {})[day] = summary
+
+
+def _pack_hourly(hourly: dict) -> dict:
+    """Store each series as a start hour and a list of values, None for gaps."""
+    packed = {}
+    for station_id, series_by_key in hourly.items():
+        station = {}
+        for key, series in series_by_key.items():
+            if not series:
+                continue
+            epochs = sorted(int(epoch) for epoch in series)
+            start = epochs[0]
+            values = [None] * ((epochs[-1] - start) // HOUR + 1)
+            for epoch in epochs:
+                values[(epoch - start) // HOUR] = round(series[str(epoch)], 3)
+            station[key] = {"t": start, "v": values}
+        if station:
+            packed[station_id] = station
+    return packed
+
+
+def _unpack_hourly(stored: dict) -> dict:
+    """Read packed series, and the older epoch-keyed format."""
+    hourly = {}
+    for station_id, series_by_key in stored.items():
+        station = {}
+        for key, series in series_by_key.items():
+            if isinstance(series, dict) and "t" in series and "v" in series:
+                station[key] = {
+                    str(series["t"] + index * HOUR): value
+                    for index, value in enumerate(series["v"])
+                    if value is not None
+                }
+            else:
+                station[key] = dict(series)
+        hourly[station_id] = station
+    return hourly

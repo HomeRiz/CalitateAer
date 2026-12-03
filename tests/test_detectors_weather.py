@@ -82,7 +82,7 @@ def test_heavy_rain_value_and_threshold_come_from_the_worst_severity():
 
 
 def test_two_stations_at_six_mm_form_rain_area_not_heavy_rain():
-    ctx = _ctx({"1": {"rain": _series(6)}, "2": {"rain": _series(6)}})
+    ctx = _ctx({"1": {"rain": _series(6, 0)}, "2": {"rain": _series(6, 0)}})
     assert detect_heavy_rain(ctx) == []
     hazard = _one(detect_rain_approaching(ctx), "rain_area")
     assert hazard["severity"] == "watch"
@@ -114,7 +114,7 @@ def test_pressure_drop_of_seven_hpa_in_three_hours_is_warning():
 
 
 def test_strong_wind_is_warning():
-    ctx = _ctx({"1": {"wind_speed": _series(18)}})
+    ctx = _ctx({"1": {"wind_speed": _series(18, 5)}})
     hazard = _one(detect_storm(ctx), "strong_wind")
     assert hazard["severity"] == "warning"
     assert hazard["value"] == 18
@@ -177,7 +177,7 @@ def test_silent_station_is_reported():
 
 
 def test_repeated_non_zero_value_is_stuck_sensor():
-    ctx = _ctx({"1": {"humidity": _series(50, 50, 50, 50, 50, 50)}})
+    ctx = _ctx({"1": {"temp": _series(*([7.5] * 12))}})
     assert _kinds(detect_station_health(ctx)) == ["stuck_sensor"]
 
 

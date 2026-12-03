@@ -17,7 +17,8 @@ ONSET_HOURS = 12
 APPROACH_H1_MM = 5.0
 FREEZING_RAIN_MM = 0.1
 BLACK_ICE_RAIN_6H_MM = 0.5
-STUCK_KEYS = ("temp", "humidity", "pressure", "wind_speed", "pm10", "no2")
+STUCK_KEYS = ("temp", "wind_speed", "pm10", "no2")
+
 
 
 @dataclass(frozen=True)

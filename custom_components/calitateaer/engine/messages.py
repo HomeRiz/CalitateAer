@@ -26,6 +26,60 @@ TITLES = {
     "stuck_sensor": {"en": "Sensor value stuck", "ro": "Senzor blocat"},
 }
 
+GROUP_TITLES = {
+    "particles": {"en": "Particle pollution", "ro": "Poluare cu particule"},
+    "ozone": {"en": "Ozone", "ro": "Ozon"},
+    "gas": {"en": "High {param}", "ro": "{param} ridicat"},
+    "rain": {"en": "Heavy rain", "ro": "Ploaie abundenta"},
+    "storm": {"en": "Storm", "ro": "Furtuna"},
+    "heat": {"en": "Heat", "ro": "Canicula"},
+    "cold": {"en": "Cold and ice", "ro": "Ger si polei"},
+    "fog": {"en": "Fog", "ro": "Ceata"},
+    "drought": {"en": "Drought", "ro": "Seceta"},
+    "radiation": {"en": "Elevated radiation", "ro": "Radiatie crescuta"},
+    "station": {"en": "Station problem", "ro": "Problema statie"},
+}
+
+ADVICE = {
+    "particles": {
+        "en": "Keep windows closed, set ventilation to recirculate, run an air purifier; limit outdoor exercise.",
+        "ro": "Tine geamurile inchise, ventilatia pe recirculare, porneste purificatorul; limiteaza efortul afara.",
+    },
+    "ozone": {
+        "en": "Avoid outdoor exertion between 12:00 and 19:00; ventilate early in the morning.",
+        "ro": "Evita efortul afara intre 12:00 si 19:00; aeriseste dimineata devreme.",
+    },
+    "gas": {
+        "en": "Keep windows closed and avoid the area near the affected station.",
+        "ro": "Tine geamurile inchise si evita zona statiei afectate.",
+    },
+    "rain": {
+        "en": "Check drains and the basement pump, move the car away from underpasses and low ground.",
+        "ro": "Verifica scurgerile si pompa din subsol, muta masina din pasaje si zone joase.",
+    },
+    "storm": {
+        "en": "Secure balcony and garden items, park away from trees.",
+        "ro": "Asigura obiectele de pe balcon si din curte, parcheaza departe de copaci.",
+    },
+    "heat": {
+        "en": "Keep shutters closed by day, ventilate at night, drink water, check on older relatives.",
+        "ro": "Tine jaluzelele trase ziua, aeriseste noaptea, bea apa, verifica rudele in varsta.",
+    },
+    "cold": {
+        "en": "Expect icy roads and pavements; protect exposed pipes.",
+        "ro": "Drumuri si trotuare cu gheata; protejeaza conductele expuse.",
+    },
+    "fog": {"en": "Low visibility on the roads.", "ro": "Vizibilitate redusa pe drumuri."},
+    "drought": {
+        "en": "Water the garden in the evening; no open fires outdoors.",
+        "ro": "Uda gradina seara; fara foc deschis afara.",
+    },
+    "radiation": {
+        "en": "Stay indoors, close windows and follow official instructions (CNCAN, RO-ALERT).",
+        "ro": "Ramai in casa, inchide geamurile si urmeaza instructiunile oficiale (CNCAN, RO-ALERT).",
+    },
+}
+
 PARAMS = {
     "no2": "NO2", "so2": "SO2", "o3": "O3", "pm10": "PM10", "pm25": "PM2.5", "co": "CO",
     "benzene": "benzene", "h2s": "H2S", "nh3": "NH3", "toluene": "toluene",
@@ -39,7 +93,12 @@ LOG = {
         "en": "{title} ({severity}) detected at {stations}.",
         "ro": "{title} ({severity}) detectat la {stations}.",
     },
+    "here": {
+        "en": "{title} ({severity}) in your area: {detail}.",
+        "ro": "{title} ({severity}) in zona ta: {detail}.",
+    },
     "ended": {"en": "{title} has cleared.", "ro": "{title} a disparut."},
+    "all_clear": {"en": "All clear: {title} is over.", "ro": "Gata: {title} s-a incheiat."},
     "escalated": {"en": "{title} raised to {severity}.", "ro": "{title} a crescut la {severity}."},
     "eased": {"en": "{title} eased to {severity}.", "ro": "{title} a scazut la {severity}."},
     "approaching": {
@@ -80,10 +139,25 @@ def pick(table: dict, language: str) -> str:
     return table.get(language) or table["en"]
 
 
+def _group_family(group: str) -> str:
+    """gas_no2 and friends share one title and advice."""
+    return "gas" if group.startswith("gas_") else group
+
+
 def title(item: dict, language: str) -> str:
-    """Return the localized title of a hazard."""
-    template = pick(TITLES.get(item["kind"], {"en": item["kind"]}), language)
+    """Return the localized title of a hazard or hazard group."""
+    group = item.get("group")
+    if group and item.get("id") == group:
+        template = pick(GROUP_TITLES.get(_group_family(group), {"en": group}), language)
+    else:
+        template = pick(TITLES.get(item["kind"], {"en": item["kind"]}), language)
     return template.format(param=PARAMS.get(item["key"], item["key"]))
+
+
+def advice(item: dict, language: str) -> str | None:
+    """What to do about a hazard group, or None."""
+    table = ADVICE.get(_group_family(item.get("group") or ""))
+    return pick(table, language) if table else None
 
 
 def severity_label(severity: str, language: str) -> str:
@@ -115,11 +189,14 @@ def summary(item: dict, language: str) -> str:
     parts = [f"{title(item, language)} ({severity_label(item['severity'], language)})"]
     if item.get("value") is not None and item.get("unit"):
         parts.append(f"{item['value']:g} {item['unit']}")
-    if item.get("direction"):
-        parts.append(("from " if language != "ro" else "dinspre ") + item["direction"])
-    if item.get("nearest_km") is not None:
-        parts.append(f"{item['nearest_km']:.0f} km")
     movement = item.get("movement") or {}
-    if movement.get("approaching"):
-        parts.append("ETA " + eta_text(movement.get("eta_minutes"), language))
+    if item.get("relevance") == "here":
+        parts.append("in your area" if language != "ro" else "in zona ta")
+    else:
+        if item.get("direction"):
+            parts.append(("from " if language != "ro" else "dinspre ") + item["direction"])
+        if item.get("nearest_km") is not None:
+            parts.append(f"{item['nearest_km']:.0f} km")
+        if movement.get("approaching"):
+            parts.append("ETA " + eta_text(movement.get("eta_minutes"), language))
     return ", ".join(parts)

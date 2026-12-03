@@ -192,23 +192,43 @@ When a hazard is seen at several stations, the time it reached each one shows ho
 
 Every hazard reports where it is now (direction and distance from your location), whether it is heading your way, its speed and its ETA in minutes.
 
+### Calm by design
+
+Readings move a little every hour. The integration filters that out so you only hear about things that matter:
+
+- **One warning per phenomenon.** A winter smog episode is one "Particle pollution" warning, with high PM2.5, smoke and stagnant air listed as its parts, not four separate alerts.
+- **Your area first.** Hazards within the **alert radius** (Configure, default 25 km) count as *in your area*. Farther ones only raise a warning when they are heading your way, will arrive within 6 hours and the estimate is reliable enough. Everything else is shown on the map and in the `distant` attribute, without alerting.
+- **Hysteresis.** A watch must show up in two polls in a row before it starts, and a warning must be gone for three polls before it ends. A warning steps down to a watch only after two calmer polls. Warnings start at once.
+- **Meaningful ETA updates.** An arrival that counts down as expected stays silent. The log speaks up only when the arrival moves to another band (within 1 hour, 1 to 3 hours, 3 to 6 hours, later).
+- **Quiet restarts.** The first evaluation after installing is logged but not announced, and the state survives restarts. Warning sensors keep their last state with `stale: true` while the API has a hiccup, instead of going unavailable.
+- **Advice.** Each warning carries a short *what to do* line, for example closing windows and running a purifier during smog.
+
 ### Event log
 
 Each poll is compared with the previous one and changes are written in plain language, for example:
 
+- `Particle pollution (warning) in your area: PM2.5 160 µg/m³.`
 - `Heavy rain (watch) detected at GR-1, B-6.`
 - `Heavy rain is heading toward you from the SW at 22 km/h, ETA ~2.0 h.`
 - `Heavy rain: ETA changed from ~2.0 h to ~4.0 h (slowed from 22 to 11 km/h).`
 - `High PM10 is no longer heading toward you (the wind shifted).`
 
-Messages are in English or Romanian. Each new entry is also fired as a `calitateaer_warning` event, so automations can react to it directly:
+Every entry has an importance:
+
+| Importance | When |
+|---|---|
+| `major` | A warning starts or escalates in your area, a hazard will arrive within 3 hours with a reliable estimate, or a warning is over (all clear) |
+| `minor` | A watch starts, eases or ends |
+| `info` | ETA bands, course changes and other context; logged only |
+
+Messages are in English or Romanian. Entries of `minor` and `major` importance are also fired as a `calitateaer_warning` event (station problems and the first run never are), so automations can react to them directly:
 
 ```yaml
 trigger:
   - platform: event
     event_type: calitateaer_warning
     event_data:
-      event: approaching
+      importance: major
 action:
   - service: notify.mobile_app_your_phone
     data:
@@ -383,7 +403,7 @@ action:
 
 ## Blueprint
 
-A blueprint sets up early-warning notifications without writing YAML. Pick an early-warning sensor and a notify service; it sends a message when the sensor enters `watch` or `warning`, with the event summary, direction and ETA.
+A blueprint sets up early-warning notifications without writing YAML. Pick a notify service, the minimum importance (major only by default), the categories you care about and quiet hours. Warnings can still break through quiet hours. Each category replaces its previous phone notification instead of stacking, and messages include what to do.
 
 [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2FHomeRiz%2FCalitateAer%2Frefs%2Fheads%2Fmain%2Fblueprints%2Fautomation%2Fcalitateaer%2Fearly_warning_notification.yaml)
 

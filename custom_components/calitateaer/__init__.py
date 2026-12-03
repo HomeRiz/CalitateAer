@@ -2,6 +2,7 @@
 import logging
 import math
 import re
+import time
 from datetime import timedelta
 from pathlib import Path
 import aiohttp
@@ -9,6 +10,7 @@ import async_timeout
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.const import Platform
 
@@ -35,6 +37,7 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
 CARD_URL = "/calitateaer/calitateaer-warning-map.js"
+MIN_FETCH_SECONDS = 55 * 60
 CARD_FILE = Path(__file__).parent / "frontend" / "calitateaer-warning-map.js"
 
 def haversine_distance(lat1, lon1, lat2, lon2):
@@ -81,6 +84,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = CalitateAerCoordinator(hass, entry)
     coordinator.warnings = EarlyWarningManager(hass, entry, coordinator.pois, coordinator.radius)
     await coordinator.warnings.async_load()
+    await coordinator.async_load_cache()
     await coordinator.async_config_entry_first_refresh()
 
     hass.data[DOMAIN][entry.entry_id] = coordinator
@@ -133,6 +137,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         self._config_loaded = False
         self.warnings = None
         self.last_locations_data = []
+        self._cache_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.last_fetch")
+        self._cache = None
 
         super().__init__(
             hass,
@@ -257,6 +263,29 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             for key, station in self.nearby_stations.items()
         }
 
+    async def async_load_cache(self):
+        """Load the trimmed copy of the last API answer."""
+        self._cache = await self._cache_store.async_load()
+
+    def _fresh_cache(self):
+        """The cached answer when the last real fetch is under 55 minutes old."""
+        cache, self._cache = self._cache, None
+        if cache and time.time() - cache.get("time", 0) < MIN_FETCH_SECONDS:
+            return cache
+        return None
+
+    def _save_cache(self):
+        """Keep the newest value of each series for the stations in use."""
+        wanted = {station["station_id"] for station in self.nearby_stations.values()}
+        nearby = [
+            _trim_location(loc)
+            for loc in self.last_locations_data
+            if loc.get("locationId", loc.get("id")) in wanted
+        ]
+        self._cache_store.async_delay_save(
+            lambda: {"time": int(time.time()), "national": self.national_payload, "nearby": nearby}, 5
+        )
+
     def _interval_code(self):
         """Ask for a full day once to seed the local history, then for 3 hours."""
         if self.warnings is not None and not self.warnings.has_history:
@@ -293,7 +322,14 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                     if not self._config_loaded:
                         await self._fetch_and_parse_config(session, auth)
 
-                    if self.national_map:
+                    cache = self._fresh_cache()
+                    if cache is not None:
+                        _LOGGER.debug("Using the API answer from %s s ago", int(time.time() - cache["time"]))
+                        filtered_data = self._build_empty_station_data()
+                        self._apply_live_data(filtered_data, {"locationsData": cache.get("nearby", [])})
+                        self.national_payload = cache.get("national") or {}
+                        self.last_locations_data = []
+                    elif self.national_map:
                         filtered_data = await self._update_national(session, auth)
                     else:
                         self.national_payload = {}
@@ -304,6 +340,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                             self.last_locations_data = await self._fetch_nearby_networks(
                                 session, auth, filtered_data
                             )
+                    if cache is None:
+                        self._save_cache()
         except Exception as err:
             raise UpdateFailed(f"Error communicating with API: {err}")
 
@@ -376,3 +414,31 @@ def _slugify(value):
     value = value.lower()
     value = re.sub(r"[^a-z0-9_]+", "_", value)
     return value.strip("_") or "poi"
+
+
+def _trim_location(location_data):
+    """Drop readings that a newer timestamp group already has a valid value for."""
+    groups = sorted(
+        location_data.get("locationDataForTimestamps") or [],
+        key=lambda group: str(group.get("dateTime") or ""),
+        reverse=True,
+    )
+    seen = set()
+    trimmed = []
+    for group in groups:
+        kept = []
+        for item in group.get("measurementValuesData") or []:
+            identity = (
+                item.get("parameter"),
+                item.get("measurementName"),
+                item.get("measurementValueName"),
+                item.get("measurementUnit"),
+            )
+            if identity in seen:
+                continue
+            kept.append(item)
+            if item.get("valid", True) and item.get("usedValue", item.get("value")) is not None:
+                seen.add(identity)
+        if kept:
+            trimmed.append({**group, "measurementValuesData": kept})
+    return {**location_data, "locationDataForTimestamps": trimmed}

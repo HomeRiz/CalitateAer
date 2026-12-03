@@ -9,6 +9,7 @@ from .geo import bearing_deg, distance_km
 from .history import HOUR, LOCAL_TZ, History
 
 SEVERITY_RANK = {"watch": 1, "warning": 2}
+ONSET_LOOKBACK_H = 48
 
 
 @dataclass(frozen=True)
@@ -105,19 +106,27 @@ class Context:
         return statistics.median(value for _, value in points)
 
     def onset(self, station_id: str, key: str, threshold: float, hours: float = 12) -> int | None:
-        """Time the value first reached the threshold in the window.
+        """Time the current episode first reached the threshold.
 
-        If the window starts already above the threshold, its first point is
-        returned. None when the value never reached it.
+        Walks back from the newest value while it stays at or above the
+        threshold, up to 48 hours, and returns the first hour of that run.
+        The result stays fixed while the episode lasts, so it does not slide
+        with the window. None when the newest value is below the threshold,
+        the run is older than the window, or its start is not in the history.
         """
-        points = self.series(station_id, key, hours)
-        previous_below = None
-        for epoch, value in points:
-            if value >= threshold:
-                if previous_below is None or previous_below:
-                    return epoch
-            previous_below = value < threshold
-        return None
+        points = self.history.series(station_id, key, since=int(self.now - ONSET_LOOKBACK_H * HOUR))
+        if not points or points[-1][1] < threshold:
+            return None
+        start = None
+        newer = None
+        for epoch, value in reversed(points):
+            if value < threshold or (newer is not None and newer - epoch > 1.5 * HOUR):
+                break
+            start = epoch
+            newer = epoch
+        if start is None or start == points[0][0] or self.now - start > hours * HOUR:
+            return None
+        return start
 
     def stuck(self, station_id: str, key: str, hours: float = 6) -> bool:
         """True when a non-zero value repeats unchanged for N hours."""

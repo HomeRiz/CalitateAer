@@ -31,14 +31,17 @@ def overall_state(hazards: list[dict]) -> str:
 
 
 def compact(item: dict) -> dict:
-    """The parts of a hazard worth keeping in state attributes."""
+    """The parts of a warning worth keeping in state attributes."""
     movement = item.get("movement") or {}
     return {
         "id": item["id"],
         "category": item["category"],
-        "kind": item["kind"],
+        "kind": item.get("lead_kind") or item["kind"],
         "severity": item["severity"],
+        "relevance": item.get("relevance"),
         "summary": item.get("summary"),
+        "advice": item.get("advice"),
+        "members": [member["kind"] for member in item.get("members", [])],
         "value": item.get("value"),
         "unit": item.get("unit"),
         "threshold": item.get("threshold"),
@@ -53,7 +56,6 @@ def compact(item: dict) -> dict:
         "tracking_method": movement.get("method"),
         "confidence": movement.get("confidence"),
         "stations": [station["name"] for station in item.get("stations", [])[:5]],
-        "details": item.get("details"),
     }
 
 
@@ -84,16 +86,26 @@ class _WarningBase(CoordinatorEntity, SensorEntity):
 
     @property
     def available(self):
-        """Available once the engine has evaluated this point."""
-        return super().available and self._result() is not None
+        """Available once the engine has evaluated this point, even during API hiccups."""
+        return self._result() is not None
 
     def _result(self):
         manager = getattr(self.coordinator, "warnings", None)
         return manager.result(self.poi) if manager else None
 
     def _hazards(self):
+        """Active warnings after grouping and hysteresis."""
         result = self._result()
-        return result["hazards"] if result else []
+        return result.get("warnings", []) if result else []
+
+    def _distant(self):
+        """Warnings seen only far away, for context."""
+        result = self._result()
+        return result.get("distant", []) if result else []
+
+    def _stale(self):
+        """True while the last API update failed."""
+        return not getattr(self.coordinator, "last_update_success", True)
 
 
 class CategoryWarningSensor(_WarningBase):
@@ -101,6 +113,7 @@ class CategoryWarningSensor(_WarningBase):
 
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = STATES
+    _unrecorded_attributes = frozenset({"warnings", "distant"})
 
     def __init__(self, coordinator, poi, device_info, unique_prefix, poi_name, language, category):
         super().__init__(coordinator, poi, device_info, unique_prefix, poi_name, language)
@@ -127,11 +140,17 @@ class CategoryWarningSensor(_WarningBase):
         top = items[0] if items else {}
         return {
             "summary": top.get("summary"),
+            "advice": top.get("advice"),
+            "relevance": top.get("relevance"),
             "direction": top.get("direction"),
             "nearest_km": top.get("nearest_km"),
             "eta_minutes": top.get("eta_minutes"),
             "approaching": top.get("approaching", False),
-            "hazards": items,
+            "stale": self._stale(),
+            "warnings": items,
+            "distant": [
+                compact(item) for item in self._distant() if item["category"] == self.category
+            ],
         }
 
 
@@ -186,7 +205,7 @@ class WarningLogSensor(_WarningBase):
     @property
     def available(self):
         """Available as soon as the engine is running."""
-        return CoordinatorEntity.available.fget(self) and getattr(self.coordinator, "warnings", None) is not None
+        return getattr(self.coordinator, "warnings", None) is not None
 
     @property
     def native_value(self):
