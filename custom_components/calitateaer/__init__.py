@@ -12,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.const import Platform
@@ -41,6 +42,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/calitateaer/calitateaer-warning-map.js"
 MIN_FETCH_SECONDS = 55 * 60
+BACKFILL_AFTER_HOURS = 4
 CARD_FILE = Path(__file__).parent / "frontend" / "calitateaer-warning-map.js"
 
 def haversine_distance(lat1, lon1, lat2, lon2):
@@ -336,8 +338,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         )
 
     def _interval_code(self):
-        """Ask for a full day once to seed the local history, then for 3 hours."""
-        if self.warnings is not None and not self.warnings.has_history:
+        """Ask for a full day when the history is empty or has a gap, else for 3 hours."""
+        if self.warnings is not None and self.warnings.hours_since_newest() > BACKFILL_AFTER_HOURS:
             return SEED_INTERVAL_CODE
         return DEFAULT_RECENT_INTERVAL_CODE
 
@@ -391,6 +393,12 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                             )
                     if cache is None:
                         self._save_cache()
+        except ConfigEntryAuthFailed:
+            raise
+        except aiohttp.ClientResponseError as err:
+            if err.status in (401, 403):
+                raise ConfigEntryAuthFailed("RNMCA rejected the credentials") from err
+            raise UpdateFailed(f"Error communicating with API: {err}")
         except Exception as err:
             raise UpdateFailed(f"Error communicating with API: {err}")
 
@@ -413,6 +421,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             try:
                 raw_data = await self._fetch_live_data_for_network(session, auth, network_id)
             except aiohttp.ClientResponseError as err:
+                if err.status in (401, 403):
+                    raise
                 _LOGGER.warning("Failed to fetch RNMCA live data for network %s: %s", network_id, err)
                 continue
             self._apply_live_data(filtered_data, raw_data)
@@ -432,6 +442,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             try:
                 raw_data = await self._fetch_live_data_for_network(session, auth, network_id)
             except aiohttp.ClientResponseError as err:
+                if err.status in (401, 403):
+                    raise
                 _LOGGER.warning("Failed to fetch RNMCA national data for network %s: %s", network_id, err)
                 continue
             self._apply_live_data(filtered_data, raw_data)

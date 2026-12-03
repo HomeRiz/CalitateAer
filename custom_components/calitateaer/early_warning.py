@@ -209,6 +209,11 @@ class EarlyWarningManager:
         """Newest log entries for a monitored point."""
         return self.log.recent(poi_key(poi), limit)
 
+    def hours_since_newest(self) -> float:
+        """Hours since the newest stored reading; infinite without history."""
+        newest = self.history.newest()
+        return float("inf") if newest is None else (time.time() - newest) / 3600.0
+
     def history_days(self) -> float:
         """Days of local history collected."""
         return round(self.history.history_days(int(time.time())), 2)

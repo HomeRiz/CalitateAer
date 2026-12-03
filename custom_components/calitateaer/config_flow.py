@@ -90,6 +90,35 @@ class CalitateAerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         """Get the options flow for this handler."""
         return CalitateAerOptionsFlowHandler()
 
+    async def async_step_reauth(self, entry_data):
+        """Start re-authentication when RNMCA rejects the stored credentials."""
+        self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        """Ask for the new password and check it once."""
+        errors = {}
+        entry = self._reauth_entry
+        if user_input is not None:
+            try:
+                await validate_auth(entry.data[CONF_USERNAME], user_input[CONF_PASSWORD])
+            except InvalidAuth:
+                errors["base"] = "auth"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                self.hass.config_entries.async_update_entry(
+                    entry, data={**entry.data, CONF_PASSWORD: user_input[CONF_PASSWORD]}
+                )
+                await self.hass.config_entries.async_reload(entry.entry_id)
+                return self.async_abort(reason="reauth_successful")
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): str}),
+            description_placeholders={"username": entry.data[CONF_USERNAME]},
+            errors=errors,
+        )
+
     async def async_step_user(self, user_input=None):
         """Step 1: Auth and Location Method Selection."""
         errors = {}

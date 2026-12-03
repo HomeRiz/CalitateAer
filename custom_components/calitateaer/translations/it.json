@@ -38,6 +38,13 @@
           "longitude": "Longitudine (opzionale)",
           "add_more": "Aggiungi un altro punto dopo questo"
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate RNMCA",
+        "description": "RNMCA rejected the password for {username}. Enter the new password.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -45,6 +52,9 @@
       "cannot_connect": "Connessione al server non riuscita.",
       "geocode_failed": "Coordinate non trovate per questo indirizzo.",
       "poi_required": "Inserisci una citta/comune/settore o fornisci latitudine e longitudine."
+    },
+    "abort": {
+      "reauth_successful": "Re-authentication was successful"
     }
   },
   "options": {

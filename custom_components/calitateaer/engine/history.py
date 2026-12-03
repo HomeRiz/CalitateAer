@@ -6,6 +6,7 @@ Everything is plain JSON so Home Assistant's Store can persist it.
 """
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 from zoneinfo import ZoneInfo
 
@@ -88,6 +89,7 @@ class History:
         self.hourly: dict[str, dict[str, dict[str, float]]] = _unpack_hourly(data.get("hourly", {}))
         self.daily: dict[str, dict[str, dict[str, float]]] = data.get("daily", {})
         self.first_seen: int | None = data.get("first_seen")
+        self._sorted: dict[tuple[str, str], list[tuple[int, float]]] = {}
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable snapshot."""
@@ -114,6 +116,7 @@ class History:
         """Store one hourly value."""
         series = self.hourly.setdefault(str(station_id), {}).setdefault(key, {})
         series[str(int(epoch))] = float(value)
+        self._sorted.pop((str(station_id), key), None)
         if self.first_seen is None or epoch < self.first_seen:
             self.first_seen = int(epoch)
 
@@ -151,11 +154,26 @@ class History:
 
     def series(self, station_id, key: str, since: int | None = None) -> list[tuple[int, float]]:
         """Return (epoch, value) pairs in time order, optionally from a start time."""
-        raw = self.hourly.get(str(station_id), {}).get(key, {})
-        points = sorted((int(epoch), value) for epoch, value in raw.items())
-        if since is not None:
-            points = [point for point in points if point[0] >= since]
-        return points
+        cache_key = (str(station_id), key)
+        points = self._sorted.get(cache_key)
+        if points is None:
+            raw = self.hourly.get(str(station_id), {}).get(key, {})
+            points = sorted((int(epoch), value) for epoch, value in raw.items())
+            self._sorted[cache_key] = points
+        if since is None:
+            return list(points)
+        start = bisect.bisect_left(points, (int(since), float("-inf")))
+        return points[start:]
+
+    def newest(self) -> int | None:
+        """Epoch of the newest stored reading across all stations."""
+        newest = None
+        for station in self.hourly.values():
+            for series in station.values():
+                if series:
+                    top = max(int(epoch) for epoch in series)
+                    newest = top if newest is None or top > newest else newest
+        return newest
 
     def latest(self, station_id, key: str) -> tuple[int, float] | None:
         """Return the newest (epoch, value) pair for a station key."""
@@ -175,6 +193,7 @@ class History:
 
     def prune(self, now: int) -> None:
         """Drop hourly values and daily aggregates past their retention."""
+        self._sorted.clear()
         hourly_cutoff = now - HOURLY_RETENTION_HOURS * HOUR
         for station in self.hourly.values():
             for key in list(station):

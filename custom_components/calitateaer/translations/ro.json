@@ -39,6 +39,13 @@
           "longitude": "Longitudine (optional)",
           "add_more": "Adauga inca un punct dupa acesta"
         }
+      },
+      "reauth_confirm": {
+        "title": "Reautentificare RNMCA",
+        "description": "RNMCA a respins parola pentru {username}. Introdu parola noua.",
+        "data": {
+          "password": "Parola"
+        }
       }
     },
     "error": {
@@ -46,6 +53,9 @@
       "cannot_connect": "Eroare de conexiune la server.",
       "geocode_failed": "Nu am gasit coordonatele pentru aceasta adresa.",
       "poi_required": "Introdu orasul/comuna/sectorul sau latitudinea si longitudinea."
+    },
+    "abort": {
+      "reauth_successful": "Reautentificare reusita"
     }
   },
   "options": {
