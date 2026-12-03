@@ -78,7 +78,11 @@ def _is_anomaly(ctx: Context, station_id: str, key: str, value: float, limits: d
     baseline = ctx.median(station_id, key, 7)
     if not baseline or baseline <= 0:
         return False
-    return value >= ANOMALY_FACTOR * baseline and value >= ANOMALY_MIN_FRACTION * limits["watch"]
+    level = ANOMALY_FACTOR * baseline
+    if value < level or value < ANOMALY_MIN_FRACTION * limits["watch"]:
+        return False
+    recent = ctx.series(station_id, key, 2.5)
+    return len(recent) >= 2 and recent[-2][1] >= level
 
 
 def _daily_exceeded(ctx: Context, station_id: str, key: str, limits: dict) -> bool:

@@ -1,6 +1,5 @@
 const TAG = "calitateaer-warning-map";
 const LAYERS = ["wind", "rain", "pollution", "hazards"];
-const LAYER_LABELS = { wind: "Wind", rain: "Rain", pollution: "Pollution", hazards: "Hazards" };
 const DEFAULT_STATIONS = "sensor.rnmca_national_stations";
 const ARROW_COLORS = ["#64b5f6", "#1e88e5", "#fdd835", "#e53935", "#fb8c00", "#9e9e9e"];
 const GREEN = "#43a047";
@@ -15,11 +14,74 @@ const HALF = VIEW / 2;
 const MARGIN = 40;
 const RAD = Math.PI / 180;
 
+const STRINGS = {
+  en: {
+    layers: { wind: "Wind", rain: "Rain", pollution: "Pollution", hazards: "Hazards" },
+    legendWind: "Wind: arrows point downwind, colour = speed (m/s)",
+    legendRain: "Rain: circle size = mm last hour, hollow = no rain",
+    legendPollution: "colour vs watch and warning limits",
+    legendHazards: "Hazards: colour = severity, dashed = ETA",
+    data: "Data",
+    na: "n/a",
+    farther: "Farther away",
+    dataDelayed: "data delayed",
+    entityNotFound: "Entity not found",
+    waiting: "Waiting for Home Assistant",
+    setWarningEntity: "Set warning_entity in the card configuration.",
+    coordsMissing: "Monitored point coordinates are missing.",
+    noLog: "No log entries",
+    state: { clear: "clear", watch: "watch", warning: "warning" },
+    now: "now",
+    minutes: "min",
+    hours: "h",
+    days: "d",
+    here: "in your area",
+    eta: "ETA",
+    mapLabel: "Weather and pollution map around",
+    pollutant: "Pollutant",
+    mmLastHour: "mm last hour",
+    from: "from",
+    watch: "watch",
+    warning: "warning",
+  },
+  ro: {
+    layers: { wind: "Vânt", rain: "Ploaie", pollution: "Poluare", hazards: "Pericole" },
+    legendWind: "Vânt: săgețile indică spre unde bate vântul, culoarea = viteza (m/s)",
+    legendRain: "Ploaie: mărimea cercului = mm în ultima oră, gol = fără ploaie",
+    legendPollution: "culoarea față de limitele de atenție și avertizare",
+    legendHazards: "Pericole: culoarea = gravitatea, linie punctată = ETA",
+    data: "Date",
+    na: "n/d",
+    farther: "Mai departe",
+    dataDelayed: "date întârziate",
+    entityNotFound: "Entitate negăsită",
+    waiting: "Se așteaptă Home Assistant",
+    setWarningEntity: "Setați warning_entity în configurarea cardului.",
+    coordsMissing: "Lipsesc coordonatele punctului monitorizat.",
+    noLog: "Nicio intrare în jurnal",
+    state: { clear: "liber", watch: "atenție", warning: "avertizare" },
+    now: "acum",
+    minutes: "min",
+    hours: "h",
+    days: "z",
+    here: "în zona ta",
+    eta: "ETA",
+    mapLabel: "Hartă meteo și poluare în jurul",
+    pollutant: "Poluant",
+    mmLastHour: "mm în ultima oră",
+    from: "dinspre",
+    watch: "atenție",
+    warning: "avertizare",
+  },
+};
+
 const CSS = `
 :host { display: block; }
 ha-card { overflow: hidden; color: var(--primary-text-color); }
 .hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 16px 0; }
 .title { font-size: 1.1em; font-weight: 500; }
+.state { display: flex; align-items: center; gap: 6px; }
+.stale { font-size: 0.75em; color: var(--secondary-text-color); }
 .badge { color: #fff; border-radius: 12px; padding: 2px 10px; font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.04em; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px 4px; }
 .chip { border: 1px solid var(--divider-color, #ccc); background: transparent; color: var(--secondary-text-color); border-radius: 16px; padding: 4px 12px; font: inherit; font-size: 0.85em; cursor: pointer; }
@@ -28,16 +90,30 @@ select { font: inherit; font-size: 0.85em; color: var(--primary-text-color); bac
 .map-wrap { padding: 8px 16px; }
 .map { width: 100%; height: auto; display: block; aspect-ratio: 1 / 1; border-radius: 8px; }
 .legend { font-size: 0.8em; color: var(--secondary-text-color); padding: 6px 16px; }
+.adv { color: var(--secondary-text-color); font-size: 0.9em; margin-top: 2px; }
+.adv.top { padding: 4px 16px 0; }
+.tag { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.03em; color: var(--secondary-text-color); margin-right: 4px; }
 .events { margin: 0; padding: 0 16px 8px; list-style: none; font-size: 0.9em; }
 .events li { border-left: 3px solid var(--divider-color, #ccc); padding: 2px 8px; margin: 4px 0; }
+.far { padding: 0 16px 8px; font-size: 0.9em; }
+.far summary { cursor: pointer; color: var(--secondary-text-color); padding: 4px 0; }
+.far .events { padding: 0; }
 .log { max-height: 180px; overflow-y: auto; padding: 4px 16px 12px; border-top: 1px solid var(--divider-color, #e0e0e0); margin-top: 8px; }
 .row { display: flex; gap: 8px; border-left: 3px solid var(--divider-color, #ccc); padding: 3px 8px; font-size: 0.85em; }
 .row .t { flex: none; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
 .msg { padding: 12px 16px; color: var(--secondary-text-color); font-size: 0.9em; }
 .ring { fill: none; stroke: var(--secondary-text-color, #757575); stroke-width: 1; stroke-dasharray: 4 4; opacity: 0.8; }
+.pulse { fill: none; stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: pulse 1.8s ease-out infinite; }
+@keyframes pulse { from { transform: scale(0.5); opacity: 0.9; } to { transform: scale(2.5); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; opacity: 0.5; } }
 .lbl { font: 600 11px sans-serif; fill: var(--primary-text-color, #212121); stroke: var(--card-background-color, #fff); stroke-width: 3px; paint-order: stroke; }
 .small { font-size: 10px; font-weight: 400; }
 `;
+
+function langOf(hass) {
+  const lang = String(hass?.locale?.language || hass?.language || "en").toLowerCase();
+  return lang.startsWith("ro") ? "ro" : "en";
+}
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -60,13 +136,13 @@ function hhmm(value) {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function formatEta(minutes) {
+function formatEta(minutes, t = STRINGS.en) {
   const m = num(minutes);
   if (m === null) return "";
-  if (m <= 0) return "now";
-  if (m < 90) return `${Math.round(m)} min`;
-  if (m < 36 * 60) return `${(m / 60).toFixed(1)} h`;
-  return `${(m / 1440).toFixed(1)} d`;
+  if (m <= 0) return t.now;
+  if (m < 90) return `${Math.round(m)} ${t.minutes}`;
+  if (m < 36 * 60) return `${(m / 60).toFixed(1)} ${t.hours}`;
+  return `${(m / 1440).toFixed(1)} ${t.days}`;
 }
 
 function destination(lat, lon, bearingDeg, distKm) {
@@ -179,14 +255,14 @@ function ringLayer(view, radiusKm) {
     .join("");
 }
 
-function rainLayer(view, stations) {
+function rainLayer(view, stations, t) {
   let out = "";
   for (const s of stations) {
     const mm = num(s.r?.rain);
     if (mm === null) continue;
     const p = view.xy(s.lat, s.lon);
     if (!inView(p)) continue;
-    const title = `<title>${esc(`${s.name}: ${mm} mm last hour`)}</title>`;
+    const title = `<title>${esc(`${s.name}: ${mm} ${t.mmLastHour}`)}</title>`;
     if (mm <= 0) {
       out += `<circle cx="${fx(p.x)}" cy="${fx(p.y)}" r="2.5" fill="none" stroke="${GREY}" stroke-width="1">${title}</circle>`;
       continue;
@@ -200,11 +276,11 @@ function rainLayer(view, stations) {
   return out;
 }
 
-function pollutionLayer(view, stations, key, limit, units) {
+function pollutionLayer(view, stations, key, limit, units, t) {
   const watch = num(limit.watch);
   const warning = num(limit.warning);
   const unit = limit.unit || units[key] || "";
-  const limitText = `watch ${watch ?? "n/a"}, warning ${warning ?? "n/a"}`;
+  const limitText = `${t.watch} ${watch ?? t.na}, ${t.warning} ${warning ?? t.na}`;
   let out = "";
   for (const s of stations) {
     const value = num(s.r?.[key]);
@@ -218,7 +294,7 @@ function pollutionLayer(view, stations, key, limit, units) {
   return out;
 }
 
-function windLayer(view, stations) {
+function windLayer(view, stations, t) {
   let out = "";
   for (const s of stations) {
     const speed = num(s.r?.wind_speed);
@@ -230,23 +306,28 @@ function windLayer(view, stations) {
     const theta = ((dir + 180) % 360) * RAD;
     const tip = { x: p.x + len * Math.sin(theta), y: p.y - len * Math.cos(theta) };
     const from = String(Math.round(dir) % 360).padStart(3, "0");
-    const title = `<title>${esc(`${s.name}: ${speed.toFixed(1)} m/s from ${from}°`)}</title>`;
+    const title = `<title>${esc(`${s.name}: ${speed.toFixed(1)} m/s ${t.from} ${from}°`)}</title>`;
     out += `<g>${title}${arrow(p.x, p.y, tip.x, tip.y, windColor(speed), 2)}</g>`;
   }
   return out;
 }
 
-function hazardLayer(view, poi, events) {
+function hazardLayer(view, poi, events, t) {
   let out = "";
   for (const ev of events) {
+    const color = sevColor(ev.severity);
+    const here = ev.relevance === "here";
+    if (here) {
+      out += `<circle class="pulse" cx="${HALF}" cy="${HALF}" r="16" style="stroke:${color}"/>`;
+    }
     const bearing = num(ev.bearing_deg);
     const km = num(ev.nearest_km);
     if (bearing === null || km === null) continue;
     const pos = destination(poi.lat, poi.lon, bearing, km);
     const p = view.xy(pos.lat, pos.lon);
-    const color = sevColor(ev.severity);
     const kind = ev.kind || "";
     out += `<g><title>${esc(ev.summary || kind)}</title><circle cx="${fx(p.x)}" cy="${fx(p.y)}" r="6" fill="${color}" stroke="#fff" stroke-width="1.5"/><text class="lbl" x="${fx(p.x + 9)}" y="${fx(p.y + 4)}">${esc(kind)}</text></g>`;
+    if (here) continue;
     const heading = num(ev.heading_deg);
     if (heading === null) continue;
     const theta = heading * RAD;
@@ -262,8 +343,22 @@ function hazardLayer(view, poi, events) {
     const len = Math.min(Math.max(along, 20), dist);
     const tip = { x: p.x + len * ux, y: p.y + len * uy };
     out += arrow(p.x, p.y, tip.x, tip.y, color, 4, "8 5");
-    const eta = formatEta(ev.eta_minutes);
-    if (eta) out += `<text class="lbl" x="${fx(tip.x + 6)}" y="${fx(tip.y - 6)}">${esc(`ETA ${eta}`)}</text>`;
+    const eta = formatEta(ev.eta_minutes, t);
+    if (eta) out += `<text class="lbl" x="${fx(tip.x + 6)}" y="${fx(tip.y - 6)}">${esc(`${t.eta} ${eta}`)}</text>`;
+  }
+  return out;
+}
+
+function distantLayer(view, poi, events) {
+  let out = "";
+  for (const ev of events) {
+    const bearing = num(ev.bearing_deg);
+    const km = num(ev.nearest_km);
+    if (bearing === null || km === null) continue;
+    const pos = destination(poi.lat, poi.lon, bearing, km);
+    const p = view.xy(pos.lat, pos.lon);
+    const kind = ev.kind || "";
+    out += `<g opacity="0.6"><title>${esc(ev.summary || kind)}</title><circle cx="${fx(p.x)}" cy="${fx(p.y)}" r="4" fill="${GREY}" stroke="#fff" stroke-width="1"/><text class="lbl small" style="fill:${GREY}" x="${fx(p.x + 6)}" y="${fx(p.y + 3)}">${esc(kind)}</text></g>`;
   }
   return out;
 }
@@ -273,18 +368,19 @@ function poiMarker(poi) {
 }
 
 function buildMap(o) {
-  const { view, poi, radius, stations, events, layers, pollutant, limits, units, tiles } = o;
+  const { view, poi, radius, stations, events, distant = [], layers, pollutant, limits, units, tiles } = o;
+  const t = o.t || STRINGS.en;
   let body = `<rect width="${VIEW}" height="${VIEW}" style="fill:var(--card-background-color, #fff)"/>`;
   if (tiles) {
     body += tileLayer(view) + `<text class="lbl small" x="596" y="594" text-anchor="end">© OpenStreetMap contributors</text>`;
   }
   body += ringLayer(view, radius);
-  if (layers.has("rain")) body += rainLayer(view, stations);
-  if (layers.has("pollution") && pollutant) body += pollutionLayer(view, stations, pollutant, limits[pollutant] || {}, units);
-  if (layers.has("wind")) body += windLayer(view, stations);
-  if (layers.has("hazards")) body += hazardLayer(view, poi, events);
+  if (layers.has("rain")) body += rainLayer(view, stations, t);
+  if (layers.has("pollution") && pollutant) body += pollutionLayer(view, stations, pollutant, limits[pollutant] || {}, units, t);
+  if (layers.has("wind")) body += windLayer(view, stations, t);
+  if (layers.has("hazards")) body += distantLayer(view, poi, distant) + hazardLayer(view, poi, events, t);
   body += poiMarker(poi);
-  return `<svg class="map" viewBox="0 0 ${VIEW} ${VIEW}" role="img" aria-label="${esc(`Weather and pollution map around ${poi.name}`)}">${defs()}${body}</svg>`;
+  return `<svg class="map" viewBox="0 0 ${VIEW} ${VIEW}" role="img" aria-label="${esc(`${t.mapLabel} ${poi.name}`)}">${defs()}${body}</svg>`;
 }
 
 function normalize(config) {
@@ -322,50 +418,63 @@ function msg(text) {
   return `<div class="msg">${esc(text)}</div>`;
 }
 
-function header(title, stateKey) {
+function header(title, stateKey, stale, t) {
   const key = String(stateKey || "");
-  const badge = key ? `<span class="badge" style="background:${STATE_COLORS[key] || GREY}">${esc(key)}</span>` : "";
-  return `<div class="hdr"><div class="title">${esc(title)}</div>${badge}</div>`;
+  const label = Object.hasOwn(t.state, key) ? t.state[key] : key;
+  const badge = key ? `<span class="badge" style="background:${STATE_COLORS[key] || GREY}">${esc(label)}</span>` : "";
+  const note = stale ? `<span class="stale">${esc(t.dataDelayed)}</span>` : "";
+  return `<div class="hdr"><div class="title">${esc(title)}</div><div class="state">${note}${badge}</div></div>`;
 }
 
 function pollutantOptions(stations, limits) {
   return Object.keys(limits).filter((k) => stations.some((s) => num(s.r?.[k]) !== null));
 }
 
-function chips(layers, pollutants, pollutant) {
+function chips(layers, pollutants, pollutant, t) {
   const buttons = LAYERS.map((l) => {
     const on = layers.has(l);
-    return `<button type="button" class="chip${on ? " on" : ""}" data-layer="${l}" aria-pressed="${on}">${LAYER_LABELS[l]}</button>`;
+    return `<button type="button" class="chip${on ? " on" : ""}" data-layer="${l}" aria-pressed="${on}">${esc(t.layers[l])}</button>`;
   }).join("");
   const select = pollutants.length
-    ? `<select data-pollutant aria-label="Pollutant">${pollutants
+    ? `<select data-pollutant aria-label="${esc(t.pollutant)}">${pollutants
         .map((k) => `<option value="${esc(k)}"${k === pollutant ? " selected" : ""}>${esc(k.toUpperCase())}</option>`)
         .join("")}</select>`
     : "";
   return `<div class="chips">${buttons}${select}</div>`;
 }
 
-function legend(layers, pollutant, limits, units, stations) {
+function legend(layers, pollutant, limits, units, stations, t) {
   const parts = [];
-  if (layers.has("wind")) parts.push("Wind: arrows point downwind, colour = speed (m/s)");
-  if (layers.has("rain")) parts.push("Rain: circle size = mm last hour, hollow = no rain");
+  if (layers.has("wind")) parts.push(t.legendWind);
+  if (layers.has("rain")) parts.push(t.legendRain);
   if (layers.has("pollution") && pollutant) {
     const unit = limits[pollutant]?.unit || units[pollutant] || "";
-    parts.push(`${pollutant.toUpperCase()}${unit ? ` (${unit})` : ""}: colour vs watch and warning limits`);
+    parts.push(`${pollutant.toUpperCase()}${unit ? ` (${unit})` : ""}: ${t.legendPollution}`);
   }
-  if (layers.has("hazards")) parts.push("Hazards: colour = severity, dashed = ETA");
+  if (layers.has("hazards")) parts.push(t.legendHazards);
   const latest = latestTime(stations);
-  parts.push(`Data: ${latest === null ? "n/a" : hhmm(latest)}`);
+  parts.push(`${t.data}: ${latest === null ? t.na : hhmm(latest)}`);
   return parts.map(esc).join(" &middot; ");
 }
 
-function logSection(state, id) {
-  if (!state) return msg(`Entity not found: ${id}`);
+function eventItem(ev, t) {
+  const tag = ev.relevance === "here" ? `<span class="tag">${esc(t.here)}</span>` : "";
+  const advice = ev.advice ? `<div class="adv">${esc(ev.advice)}</div>` : "";
+  return `<li style="border-left-color:${sevColor(ev.severity)}">${tag}${esc(ev.summary || ev.kind || "")}${advice}</li>`;
+}
+
+function farther(distant, t) {
+  const items = distant.map((ev) => `<li style="color:${GREY}">${esc(ev.summary || ev.kind || "")}</li>`).join("");
+  return `<details class="far"><summary>${esc(t.farther)} (${distant.length})</summary><ul class="events">${items}</ul></details>`;
+}
+
+function logSection(state, id, t) {
+  if (!state) return msg(`${t.entityNotFound}: ${id}`);
   const entries = Array.isArray(state.attributes?.entries) ? state.attributes.entries : [];
   const rows = entries
     .map((e) => `<div class="row" style="border-left-color:${logColor(e)}"><span class="t">${esc(hhmm(e.time))}</span><span class="m">${esc(e.message || e.event || "")}</span></div>`)
     .join("");
-  return `<div class="log">${rows || msg("No log entries")}</div>`;
+  return `<div class="log">${rows || msg(t.noLog)}</div>`;
 }
 
 class CalitateAerWarningMap extends HTMLElement {
@@ -431,20 +540,30 @@ class CalitateAerWarningMap extends HTMLElement {
   _render() {
     const wrap = this._root.querySelector(".wrap");
     if (!this._hass) {
-      wrap.innerHTML = `<ha-card>${msg("Waiting for Home Assistant")}</ha-card>`;
+      wrap.innerHTML = `<ha-card>${msg(STRINGS.en.waiting)}</ha-card>`;
       return;
     }
+    const oldLog = this._root.querySelector(".log");
+    const logTop = oldLog ? oldLog.scrollTop : 0;
+    const oldFar = this._root.querySelector("details.far");
+    const farOpen = oldFar?.open === true;
     wrap.innerHTML = `<ha-card>${this._body(this._hass)}</ha-card>`;
+    const newLog = this._root.querySelector(".log");
+    if (newLog) newLog.scrollTop = logTop;
+    const newFar = this._root.querySelector("details.far");
+    if (newFar && farOpen) newFar.open = true;
   }
 
   _body(hass) {
+    const t = STRINGS[langOf(hass)];
     const cfg = this._cfg;
+    const fallbackTitle = cfg.title || "CalitateAer";
     if (!cfg.warning_entity) {
-      return header(cfg.title || "CalitateAer", "") + msg("Set warning_entity in the card configuration.");
+      return header(fallbackTitle, "", false, t) + msg(t.setWarningEntity);
     }
     const warn = hass.states?.[cfg.warning_entity];
     if (!warn) {
-      return header(cfg.title || "CalitateAer", "") + msg(`Entity not found: ${cfg.warning_entity}`);
+      return header(fallbackTitle, "", false, t) + msg(`${t.entityNotFound}: ${cfg.warning_entity}`);
     }
     const a = warn.attributes || {};
     const poi = {
@@ -453,34 +572,35 @@ class CalitateAerWarningMap extends HTMLElement {
       name: a.monitored_point || "",
     };
     const title = cfg.title || (poi.name ? `RNMCA ${poi.name}` : "RNMCA");
-    let html = header(title, a.state_key);
+    let html = header(title, a.state_key, a.stale === true, t);
     if (poi.lat === null || poi.lon === null) {
-      return html + msg("Monitored point coordinates are missing.");
+      return html + msg(t.coordsMissing);
     }
 
     const stationState = hass.states?.[cfg.stations_entity];
-    if (!stationState) html += msg(`Entity not found: ${cfg.stations_entity}`);
+    if (!stationState) html += msg(`${t.entityNotFound}: ${cfg.stations_entity}`);
     const stations = geoStations(Array.isArray(stationState?.attributes?.stations) ? stationState.attributes.stations : []);
     const units = stationState?.attributes?.units || {};
     const limits = a.limits || {};
     const events = Array.isArray(a.events) ? a.events : [];
+    const distant = Array.isArray(a.distant_events) ? a.distant_events : [];
 
     const pollutants = pollutantOptions(stations, limits);
     const pollutant = pollutants.includes(this._pollutant) ? this._pollutant : pollutants[0] || this._pollutant;
     const view = makeView(poi, cfg.radius_km);
 
-    html += chips(this._layers, pollutants, pollutant);
+    html += chips(this._layers, pollutants, pollutant, t);
     html += `<div class="map-wrap">${buildMap({
-      view, poi, radius: cfg.radius_km, stations, events, layers: this._layers,
-      pollutant, limits, units, tiles: cfg.tiles,
+      view, poi, radius: cfg.radius_km, stations, events, distant, layers: this._layers,
+      pollutant, limits, units, tiles: cfg.tiles, t,
     })}</div>`;
-    html += `<div class="legend">${legend(this._layers, pollutant, limits, units, stations)}</div>`;
+    html += `<div class="legend">${legend(this._layers, pollutant, limits, units, stations, t)}</div>`;
+    if (a.advice) html += `<div class="adv top">${esc(a.advice)}</div>`;
     if (events.length) {
-      html += `<ul class="events">${events
-        .map((ev) => `<li style="border-left-color:${sevColor(ev.severity)}">${esc(ev.summary || ev.kind || "")}</li>`)
-        .join("")}</ul>`;
+      html += `<ul class="events">${events.map((ev) => eventItem(ev, t)).join("")}</ul>`;
     }
-    if (cfg.log_entity) html += logSection(hass.states?.[cfg.log_entity], cfg.log_entity);
+    if (distant.length) html += farther(distant, t);
+    if (cfg.log_entity) html += logSection(hass.states?.[cfg.log_entity], cfg.log_entity, t);
     return html;
   }
 }

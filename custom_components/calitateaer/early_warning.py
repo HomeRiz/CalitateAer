@@ -18,6 +18,7 @@ from .const import (
     DOMAIN,
 )
 from .engine.detectors_radiation import to_usvh
+from .engine.context import SEVERITY_RANK
 from .engine.events import EventLog, should_notify
 from .engine.geo import distance_km
 from .engine.history import History
@@ -53,6 +54,8 @@ class EarlyWarningManager:
         self.history = History()
         self.log = EventLog()
         self.stabilizer = Stabilizer()
+        self.acknowledged: dict[str, dict[str, str]] = {}
+        self.snoozed_until = 0
         self.results: dict[str, dict] = {}
         self._store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.early_warning")
 
@@ -68,6 +71,8 @@ class EarlyWarningManager:
             self.history = History(stored.get("history"))
             self.log = EventLog(stored.get("log"))
             self.stabilizer = Stabilizer(stored.get("stability"))
+            self.acknowledged = stored.get("acknowledged", {})
+            self.snoozed_until = stored.get("snoozed_until", 0)
 
     async def async_process(self, locations_data: list[dict], all_locations: dict) -> None:
         """Store new readings, evaluate every monitored point and announce changes."""
@@ -77,7 +82,7 @@ class EarlyWarningManager:
             self._process, locations_data, all_locations, radiation, now
         )
         for poi_id, entry in new_entries:
-            if should_notify(entry):
+            if self._should_fire(poi_id, entry, now):
                 self.hass.bus.async_fire(EVENT_TYPE, {"monitored_point": poi_id, **entry})
         self._store.async_delay_save(self._data_to_save, SAVE_DELAY_SECONDS)
 
@@ -127,6 +132,74 @@ class EarlyWarningManager:
             }
             new_entries.extend((poi_id, entry) for entry in entries)
         return new_entries
+
+    def _should_fire(self, poi_id: str, entry: dict, now: int) -> bool:
+        """Apply importance, snooze and acknowledgements to one log entry."""
+        acks = self.acknowledged.get(poi_id, {})
+        group = entry.get("group")
+        if entry["event"] in ("ended", "all_clear"):
+            acked = acks.pop(group, None)
+            return should_notify(entry) and now >= self.snoozed_until and acked is None
+        if not should_notify(entry) or now < self.snoozed_until:
+            return False
+        acked = acks.get(group)
+        if acked is not None:
+            if SEVERITY_RANK.get(entry["severity"], 0) <= SEVERITY_RANK.get(acked, 0):
+                return False
+            acks.pop(group, None)
+        return True
+
+    def acknowledge(self, group: str | None = None, poi_id: str | None = None) -> list[str]:
+        """Mute active warnings until they get worse; all of them when no group is given."""
+        muted = []
+        for key, result in self.results.items():
+            if poi_id and key != poi_id:
+                continue
+            for item in result.get("warnings", []):
+                if group in (None, item["id"], item.get("category")):
+                    self.acknowledged.setdefault(key, {})[item["id"]] = item["severity"]
+                    muted.append(f"{key}:{item['id']}")
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY_SECONDS)
+        return muted
+
+    def snooze(self, hours: float) -> int:
+        """Mute every notification for a number of hours; 0 cancels."""
+        self.snoozed_until = int(time.time() + hours * 3600) if hours > 0 else 0
+        self._store.async_delay_save(self._data_to_save, SAVE_DELAY_SECONDS)
+        return self.snoozed_until
+
+    def summary(self) -> dict:
+        """Current warnings per monitored point, ready for a briefing."""
+        points = {}
+        for poi_id, poi in self._poi_items():
+            result = self.results.get(poi_id) or {}
+            warnings = result.get("warnings", [])
+            points[poi_id] = {
+                "name": poi.get("name"),
+                "state": max(
+                    (item["severity"] for item in warnings if item["category"] != "station"),
+                    key=lambda severity: SEVERITY_RANK.get(severity, 0),
+                    default="clear",
+                ),
+                "warnings": [
+                    {
+                        "group": item["id"],
+                        "category": item["category"],
+                        "severity": item["severity"],
+                        "relevance": item.get("relevance"),
+                        "summary": item.get("summary"),
+                        "advice": item.get("advice"),
+                        "eta_minutes": (item.get("movement") or {}).get("eta_minutes"),
+                        "acknowledged": item["id"] in self.acknowledged.get(poi_id, {}),
+                    }
+                    for item in warnings
+                    if item["category"] != "station"
+                ],
+                "farther_away": [item.get("summary") for item in result.get("distant", [])],
+                "recent_log": [entry["message"] for entry in self.log.recent(poi_id, 5)],
+                "updated": result.get("updated"),
+            }
+        return {"points": points, "snoozed_until": self.snoozed_until or None}
 
     def result(self, poi: dict) -> dict | None:
         """Latest evaluation for a monitored point, or None before the first run."""
@@ -179,6 +252,8 @@ class EarlyWarningManager:
             "history": self.history.to_dict(),
             "log": self.log.to_dict(),
             "stability": self.stabilizer.to_dict(),
+            "acknowledged": self.acknowledged,
+            "snoozed_until": self.snoozed_until,
         }
 
     async def async_remove(self) -> None:

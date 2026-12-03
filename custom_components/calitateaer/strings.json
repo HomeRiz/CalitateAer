@@ -68,5 +68,35 @@
         }
       }
     }
+  },
+  "services": {
+    "get_summary": {
+      "name": "Get warning summary",
+      "description": "Returns the active warnings, advice and recent log for each monitored point, for briefings and scripts."
+    },
+    "acknowledge": {
+      "name": "Acknowledge warnings",
+      "description": "Mutes notifications for active warnings until they get worse or end.",
+      "fields": {
+        "group": {
+          "name": "Warning group or category",
+          "description": "For example particles, rain or air. Leave empty for all."
+        },
+        "monitored_point": {
+          "name": "Monitored point",
+          "description": "Point id. Leave empty for all."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Snooze notifications",
+      "description": "Mutes all early-warning events for a number of hours. 0 cancels.",
+      "fields": {
+        "hours": {
+          "name": "Hours",
+          "description": "How long to stay quiet."
+        }
+      }
+    }
   }
 }

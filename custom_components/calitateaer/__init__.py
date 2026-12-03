@@ -9,7 +9,9 @@ import aiohttp
 import async_timeout
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+import homeassistant.helpers.config_validation as cv
+import voluptuous as vol
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.const import Platform
@@ -36,6 +38,7 @@ from .national import build_national_payload
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 CARD_URL = "/calitateaer/calitateaer-warning-map.js"
 MIN_FETCH_SECONDS = 55 * 60
 CARD_FILE = Path(__file__).parent / "frontend" / "calitateaer-warning-map.js"
@@ -94,6 +97,52 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+SERVICE_SCHEMA_ACK = vol.Schema({vol.Optional("group"): cv.string, vol.Optional("monitored_point"): cv.string})
+SERVICE_SCHEMA_SNOOZE = vol.Schema({vol.Required("hours"): vol.All(vol.Coerce(float), vol.Range(min=0, max=72))})
+
+
+def _managers(hass: HomeAssistant):
+    """Every early-warning manager of the loaded entries."""
+    return [
+        coordinator.warnings
+        for coordinator in hass.data.get(DOMAIN, {}).values()
+        if getattr(coordinator, "warnings", None) is not None
+    ]
+
+
+async def async_setup(hass: HomeAssistant, config) -> bool:
+    """Register the integration services once."""
+
+    async def get_summary(call: ServiceCall) -> ServiceResponse:
+        summary = {"points": {}, "snoozed_until": None}
+        for manager in _managers(hass):
+            part = manager.summary()
+            summary["points"].update(part["points"])
+            summary["snoozed_until"] = part["snoozed_until"] or summary["snoozed_until"]
+        return summary
+
+    async def acknowledge(call: ServiceCall) -> ServiceResponse:
+        muted = []
+        for manager in _managers(hass):
+            muted.extend(manager.acknowledge(call.data.get("group"), call.data.get("monitored_point")))
+        return {"acknowledged": muted}
+
+    async def snooze(call: ServiceCall) -> ServiceResponse:
+        until = 0
+        for manager in _managers(hass):
+            until = manager.snooze(call.data["hours"])
+        return {"snoozed_until": until or None}
+
+    hass.services.async_register(DOMAIN, "get_summary", get_summary, supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(
+        DOMAIN, "acknowledge", acknowledge, schema=SERVICE_SCHEMA_ACK, supports_response=SupportsResponse.OPTIONAL
+    )
+    hass.services.async_register(
+        DOMAIN, "snooze", snooze, schema=SERVICE_SCHEMA_SNOOZE, supports_response=SupportsResponse.OPTIONAL
+    )
+    return True
+
 
 async def update_listener(hass: HomeAssistant, entry: ConfigEntry):
     """Handle options update."""

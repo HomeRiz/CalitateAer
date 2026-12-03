@@ -13,6 +13,7 @@ from .history import HOUR
 from .thresholds import COLD, DROUGHT, FOG, HEAT, RAIN, STATION, STORM, WET_GROUND
 
 RAIN_NOW_HOURS = 2
+COMPLETE_DAY_HOURS = 18
 ONSET_HOURS = 12
 APPROACH_H1_MM = 5.0
 FREEZING_RAIN_MM = 0.1
@@ -526,7 +527,12 @@ def _drought_flags(ctx: Context) -> list[_Flag]:
     """Stations with long dry streaks, low 30-day rain or fire weather."""
     flags = []
     for station in ctx.stations:
-        rain_days = [row["rain_sum"] for _, row in ctx.days(station.id) if "rain_sum" in row]
+        rain_days = [
+            row["rain_sum"]
+            for _, row in ctx.days(station.id)
+            if "rain_sum" in row
+            and (row.get("rain_hours", 24) >= COMPLETE_DAY_HOURS or row["rain_sum"] >= DROUGHT["dry_day_mm"])
+        ]
         streak = _dry_streak(rain_days)
         last_30 = [row["rain_sum"] for _, row in ctx.days(station.id, 30) if "rain_sum" in row]
         month = round(sum(last_30), 2) if len(last_30) >= 25 else None

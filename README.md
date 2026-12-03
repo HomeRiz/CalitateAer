@@ -235,9 +235,19 @@ action:
       message: "{{ trigger.event.data.message }}"
 ```
 
+### Services
+
+| Service | What it does |
+|---|---|
+| `calitateaer.get_summary` | Returns the active warnings, advice, farther-away hazards and recent log for each location. Use it with `response_variable` in scripts or briefings |
+| `calitateaer.acknowledge` | Mutes notifications for active warnings (all, or one group such as `particles`, or one category such as `rain`) until they get worse or end |
+| `calitateaer.snooze` | Mutes all early-warning events for up to 72 hours; `hours: 0` cancels |
+
+The diagnostics download (device page, three dots) shows the last poll, history size and the state of every warning, with credentials and coordinates removed.
+
 ### Local history
 
-Hourly readings for stations near your locations are kept for 10 days and daily summaries (rain, temperature, humidity, wind) for 400 days, in Home Assistant's own storage. Drought and heatwave checks get better as the history grows. Removing the integration deletes the history.
+Hourly readings for stations near your locations are kept for 8 days and daily summaries (rain, temperature, humidity, wind) for 400 days, in Home Assistant's own storage. Drought and heatwave checks get better as the history grows. Removing the integration deletes the history.
 
 ### Radiation
 
@@ -413,7 +423,13 @@ Or import it manually from:
 https://raw.githubusercontent.com/HomeRiz/CalitateAer/refs/heads/main/blueprints/automation/calitateaer/early_warning_notification.yaml
 ```
 
-The blueprint may change as the integration evolves.
+A second blueprint, **RNMCA Morning Briefing**, sends one short message at a time you choose with the active warnings and what to do about them, and stays silent on calm days unless you ask otherwise:
+
+```
+https://raw.githubusercontent.com/HomeRiz/CalitateAer/refs/heads/main/blueprints/automation/calitateaer/morning_briefing.yaml
+```
+
+The blueprints may change as the integration evolves.
 
 ---
 

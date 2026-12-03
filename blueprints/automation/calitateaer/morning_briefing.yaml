@@ -1,0 +1,69 @@
+blueprint:
+  name: RNMCA Morning Briefing
+  author: HomeRiz
+  description: >
+    One short message at a time you choose with the active CalitateAer warnings,
+    what to do about them, and anything farther away worth knowing. Stays silent
+    on calm days unless you ask for a daily message.
+  source_url: https://github.com/HomeRiz/CalitateAer/blob/main/blueprints/automation/calitateaer/morning_briefing.yaml
+  domain: automation
+  input:
+    notify_service:
+      name: Notify service
+      description: For example notify.mobile_app_your_phone
+      selector:
+        text:
+    briefing_time:
+      name: Time
+      default: "07:30:00"
+      selector:
+        time:
+    always_send:
+      name: Send on calm days too
+      default: false
+      selector:
+        boolean:
+
+mode: single
+
+trigger:
+  - platform: time
+    at: !input briefing_time
+
+variables:
+  notify_service: !input notify_service
+  always_send: !input always_send
+
+action:
+  - service: calitateaer.get_summary
+    response_variable: summary
+  - variables:
+      lines: >-
+        {% set out = namespace(items=[]) %}
+        {% for point_id, point in summary.points.items() %}
+          {% for w in point.warnings %}
+            {% set line = (point.name ~ ': ' if summary.points | length > 1 else '') ~ (w.summary or w.group) %}
+            {% if w.advice %}{% set line = line ~ ' ' ~ w.advice %}{% endif %}
+            {% set out.items = out.items + [line] %}
+          {% endfor %}
+        {% endfor %}
+        {{ out.items }}
+      farther: >-
+        {% set out = namespace(items=[]) %}
+        {% for point_id, point in summary.points.items() %}
+          {% set out.items = out.items + (point.farther_away | reject('none') | list) %}
+        {% endfor %}
+        {{ out.items[:3] }}
+  - condition: template
+    value_template: "{{ always_send or (lines | length > 0) }}"
+  - service: !input notify_service
+    data:
+      title: RNMCA
+      message: >-
+        {% if lines | length == 0 %}No warnings near you today.{% else %}{{ lines | join('\n') }}{% endif %}
+        {% if farther | length > 0 %}
+
+        Farther away: {{ farther | join('; ') }}{% endif %}
+      data:
+        tag: calitateaer_briefing
+        group: calitateaer

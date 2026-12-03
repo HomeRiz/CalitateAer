@@ -86,11 +86,19 @@ def test_alert_threshold_forces_warning():
 def test_watch_via_anomaly_against_own_baseline():
     history = _history()
     _fill_hours(history, "1", "no2", 10, hours=7 * 24)
+    _put(history, "1", "no2", 60, hours_ago=1)
     _put(history, "1", "no2", 60)
     hazards = detect_pollutants(_ctx(history))
     assert len(hazards) == 1
     assert hazards[0]["severity"] == "watch"
     assert hazards[0]["details"]["anomaly_stations"] == ["A"]
+
+
+def test_single_hour_spike_is_not_an_anomaly():
+    history = _history()
+    _fill_hours(history, "1", "no2", 10, hours=7 * 24)
+    _put(history, "1", "no2", 60)
+    assert detect_pollutants(_ctx(history)) == []
 
 
 def test_stuck_values_are_ignored():

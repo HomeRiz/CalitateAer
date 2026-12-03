@@ -65,5 +65,35 @@
         }
       }
     }
+  },
+  "services": {
+    "get_summary": {
+      "name": "Rezumat avertizari",
+      "description": "Returneaza avertizarile active, sfaturile si jurnalul recent pentru fiecare punct monitorizat."
+    },
+    "acknowledge": {
+      "name": "Confirma avertizarile",
+      "description": "Opreste notificarile pentru avertizarile active pana cand se agraveaza sau se incheie.",
+      "fields": {
+        "group": {
+          "name": "Grup sau categorie",
+          "description": "De exemplu particles, rain sau air. Gol pentru toate."
+        },
+        "monitored_point": {
+          "name": "Punct monitorizat",
+          "description": "Id-ul punctului. Gol pentru toate."
+        }
+      }
+    },
+    "snooze": {
+      "name": "Amana notificarile",
+      "description": "Opreste toate evenimentele de avertizare pentru un numar de ore. 0 anuleaza.",
+      "fields": {
+        "hours": {
+          "name": "Ore",
+          "description": "Cat timp sa fie liniste."
+        }
+      }
+    }
   }
 }
