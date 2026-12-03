@@ -54,7 +54,11 @@
         "data": {
           "radius": "Modifier le rayon de recherche (km)",
           "language": "Langue d'affichage",
-          "add_more": "Ajouter un point surveille"
+          "add_more": "Ajouter un point surveille",
+          "radiation_entities": "Radiation dose-rate sensors (optional, µSv/h or nSv/h)"
+        },
+        "data_description": {
+          "radiation_entities": "Pick Geiger counter or radiation sensors already in Home Assistant. They feed the radiation warning."
         }
       }
     }

@@ -20,6 +20,8 @@ A Home Assistant custom integration for the Romanian National Air Quality Monito
 - [Configuration](#configuration)
 - [Data Updates](#data-updates)
 - [Entities](#entities)
+- [Early-warning system](#early-warning-system)
+- [Warning map card](#warning-map-card)
 - [Automation Examples](#automation-examples)
 - [Blueprint](#blueprint)
 - [Documentation](#documentation)
@@ -32,7 +34,10 @@ A Home Assistant custom integration for the Romanian National Air Quality Monito
 
 - Discovers official RNMCA stations within a configurable radius (up to 250 km) of each location you define
 - Creates sensors for pollutants (PM10, PM2.5, NO2, SO2, O3, CO, benzene, H2S, NH3 and more) and weather values (wind speed and direction, temperature, humidity, pressure, solar radiation, precipitation)
-- **Early-warning sensor** per location, with the direction of the event and an estimated time of arrival when wind data is available
+- **Early-warning system** per location: pollution, smoke, dust, heavy rain and flood risk, storms, heat, cold and ice, fog, drought and (with your own sensors) radiation, each with direction, distance and an estimated time of arrival
+- **Event log** that explains every change, for example when a front slows down or the wind turns
+- **Local history** kept in Home Assistant, well beyond the 7 days the API holds
+- **Warning map card** with wind, rain, pollutant and hazard layers
 - **Area estimates** for each parameter, combining nearby stations weighted by distance
 - **Multiple points of interest**: home, work, family or any custom coordinates
 - Station coordinates exposed for Home Assistant map cards
@@ -97,7 +102,7 @@ Radius, language and points of interest can be changed later from the integratio
 
 ## Data Updates
 
-The integration polls the Simplified Data API every **3 hours**, the shortest interval the API offers. Cached intervals available on the server side are `3h`, `12h`, `24h`, `3d` and `7d`.
+The integration polls the Simplified Data API once an hour, the rate the API documentation recommends, and asks for the last 3 hours each time so a missed poll is filled in. On the very first run it asks once for the last 24 hours to start the local history. The station configuration is read once per start.
 
 - Stations and parameters report on their own measurement cycles, so sensors do not all change at the same time.
 - The data is not real-time. Avoid automations that force frequent manual refreshes: they will not return newer values and count against your API rate limit.
@@ -115,6 +120,9 @@ For each point of interest the integration creates:
 | **Early warning** | State `clear`, `watch` or `warning`, with event details, direction and ETA as attributes |
 | **Area estimate** (one per parameter) | Local value estimated from nearby stations with inverse-distance weighting |
 | **Area weather** | Combined wind speed, direction, compass sector and pressure estimate |
+| **Hazard sensors** (air, rain and flood, storm, heat, cold and ice, fog, drought, radiation, station health) | `clear`, `watch` or `warning` per category, with the top hazard and its ETA as attributes |
+| **Hazard arrival** | Minutes until the soonest hazard reaches the location; unknown when nothing is heading your way |
+| **Warning log** | Latest log message; the last 30 entries are in the `entries` attribute |
 | **Station sensors** | Individual measurements per station (diagnostic, disabled by default on new installs) |
 
 A single **National stations** sensor also reports how many RNMCA stations currently have data.
@@ -148,6 +156,97 @@ The early-warning sensor switches to **watch** at index 3 and **warning** at ind
 | `top_event_summary` | Short text description, ready for notifications |
 
 The entity state is always the English key (`clear`, `watch`, `warning`), whatever the label language, so automations work the same in every language.
+
+---
+
+## Early-warning system
+
+After every poll the integration stores the new readings locally, checks every station within the radius of each location and compares the result with the previous hour.
+
+### What it watches
+
+| Category | Hazard | Based on |
+|---|---|---|
+| Air | High pollutant level | Hourly values against EU/Romanian limits (NO2 200, SO2 350, O3 180, CO 10 mg/m³) and practical watch levels; alert thresholds (NO2 400, SO2 500, O3 240) always mean `warning` |
+| Air | Unusual spike | A value 4 times the station's own 7-day median, even below the limit (chemical release, fire) |
+| Air | Smoke | High PM2.5 with PM2.5 making up most of PM10 |
+| Air | Dust intrusion | High PM10 dominated by coarse particles at 3 or more stations |
+| Air | Ozone episode | Strong sun, 30 °C or more and rising ozone |
+| Air | Stagnant air | Calm night air with pollution building up (inversion) |
+| Rain | Heavy rain | 10 / 20 mm in 1 hour, 20 / 35 mm in 3 hours or 30 / 50 mm in 24 hours (watch / warning), classified as flash, showers or prolonged |
+| Rain | Rain area nearby | Rain at several stations around you, tracked as it moves |
+| Rain | Saturated ground and flood risk | 50 / 100 mm in 7 days; heavy rain on saturated ground raises a flood-risk warning |
+| Storm | Pressure drop, strong wind | 3 / 6 hPa fall in 3 hours; wind of 10.8 / 17.2 m/s |
+| Heat | Heat and heatwave | 30 / 35 °C, the temperature-humidity index (ITU) of 65 / 80, 3 days in a row at 35 °C, tropical nights |
+| Cold | Extreme cold, freezing rain, ice | -15 / -20 °C; rain between -3 and 0.5 °C; wet ground below 0 °C |
+| Fog | Fog | Humidity of 97 % or more with almost no wind |
+| Drought | Dry spell and dry air | 14 / 30 days without 1 mm of rain, under 10 mm in 30 days, dry hot air (fire weather); starts after 14 days of local history |
+| Radiation | Elevated dose rate | Your own dose-rate sensors above 0.3 / 1.0 µSv/h or twice their normal level |
+| Station | Silent or stuck stations | No data for 6 hours, or a value that does not change |
+
+Watch levels and several warning levels are practical starting points, not legal limits. Each threshold and its source is listed in `engine/thresholds.py`.
+
+### Direction and arrival time
+
+When a hazard is seen at several stations, the time it reached each one shows how it moves. With three or more stations a plane is fitted through those times, which gives its direction, its speed and when it should reach your location. With two stations the line between them is used. With one station the measured wind carries it. When wind data is available, the fitted direction is compared with the wind. The method used and its confidence are in the attributes.
+
+Every hazard reports where it is now (direction and distance from your location), whether it is heading your way, its speed and its ETA in minutes.
+
+### Event log
+
+Each poll is compared with the previous one and changes are written in plain language, for example:
+
+- `Heavy rain (watch) detected at GR-1, B-6.`
+- `Heavy rain is heading toward you from the SW at 22 km/h, ETA ~2.0 h.`
+- `Heavy rain: ETA changed from ~2.0 h to ~4.0 h (slowed from 22 to 11 km/h).`
+- `High PM10 is no longer heading toward you (the wind shifted).`
+
+Messages are in English or Romanian. Each new entry is also fired as a `calitateaer_warning` event, so automations can react to it directly:
+
+```yaml
+trigger:
+  - platform: event
+    event_type: calitateaer_warning
+    event_data:
+      event: approaching
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      message: "{{ trigger.event.data.message }}"
+```
+
+### Local history
+
+Hourly readings for stations near your locations are kept for 10 days and daily summaries (rain, temperature, humidity, wind) for 400 days, in Home Assistant's own storage. Drought and heatwave checks get better as the history grows. Removing the integration deletes the history.
+
+### Radiation
+
+RNMCA does not measure radiation. In **Configure** you can pick dose-rate sensors you already have in Home Assistant (a Geiger counter, or an integration that reads public EURDEP stations). Values in µSv/h, nSv/h or mSv/h are accepted. A sensor with `latitude` and `longitude` attributes is placed on the map, otherwise your home location is used.
+
+---
+
+## Warning map card
+
+The integration ships a dashboard card and loads it automatically. Add it with:
+
+```yaml
+type: custom:calitateaer-warning-map
+warning_entity: sensor.rnmca_home_early_warning
+log_entity: sensor.rnmca_home_warning_log
+stations_entity: sensor.rnmca_national_stations
+radius_km: 60
+layers: [wind, rain, pollution, hazards]
+pollutant: pm10
+```
+
+| Layer | Shows |
+|---|---|
+| Wind | An arrow per station pointing downwind, longer and warmer in colour as the wind gets stronger |
+| Rain | Circles sized by the rain of the last hour; small grey rings mark stations that measure rain and report none |
+| Pollution | The selected pollutant per station, coloured against its watch and warning limits |
+| Hazards | Each active hazard where it is now, with an arrow and ETA when it is heading your way |
+
+The card needs national map mode (on by default) for station data. The background uses OpenStreetMap tiles; set `tiles: false` to turn them off.
 
 ---
 
@@ -312,7 +411,7 @@ The blueprint may change as the integration evolves.
 
 - Data comes from RNMCA through `calitateaer.ro` and is **informational and unofficial** in this integration.
 - The official version of any data is available only from the provider (MMAP).
-- Warnings and ETAs are **estimates**, not official emergency alerts.
+- Warnings and ETAs are **estimates**, not official emergency alerts. For weather and flood warnings follow ANM (meteoromania.ro) and RO-ALERT; for radiation, CNCAN.
 - Keep your API credentials private.
 - Respect the API rate limits. Exceeding them can lead to temporary or permanent suspension.
 - This project is not affiliated with, endorsed by or connected to MMAP or RNMCA.

@@ -3,6 +3,7 @@ import logging
 import math
 import re
 from datetime import timedelta
+from pathlib import Path
 import aiohttp
 import async_timeout
 
@@ -25,12 +26,16 @@ from .const import (
     DEFAULT_RECENT_POLL_HOURS,
     DOMAIN,
     ROOT_NETWORK_ID,
+    SEED_INTERVAL_CODE,
 )
+from .early_warning import EarlyWarningManager
 from .national import build_national_payload
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.SENSOR]
+CARD_URL = "/calitateaer/calitateaer-warning-map.js"
+CARD_FILE = Path(__file__).parent / "frontend" / "calitateaer-warning-map.js"
 
 def haversine_distance(lat1, lon1, lat2, lon2):
     """Calculate the great circle distance in kilometers."""
@@ -52,11 +57,30 @@ def haversine_distance(lat1, lon1, lat2, lon2):
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
     return R * c
 
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the warning map card and load it in the frontend once."""
+    if hass.data.get(f"{DOMAIN}_card") or not CARD_FILE.exists():
+        return
+    hass.data[f"{DOMAIN}_card"] = True
+    try:
+        from homeassistant.components.frontend import add_extra_js_url
+        from homeassistant.components.http import StaticPathConfig
+
+        await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(CARD_FILE), True)])
+        version = CARD_FILE.stat().st_mtime_ns
+        add_extra_js_url(hass, f"{CARD_URL}?v={version}")
+    except Exception:
+        _LOGGER.warning("Could not register the CalitateAer warning map card", exc_info=True)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up RNMCA Air Quality from a config entry."""
     hass.data.setdefault(DOMAIN, {})
+    await _async_register_card(hass)
 
     coordinator = CalitateAerCoordinator(hass, entry)
+    coordinator.warnings = EarlyWarningManager(hass, entry, coordinator.pois, coordinator.radius)
+    await coordinator.warnings.async_load()
     await coordinator.async_config_entry_first_refresh()
 
     hass.data[DOMAIN][entry.entry_id] = coordinator
@@ -76,6 +100,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unload_ok := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         hass.data[DOMAIN].pop(entry.entry_id)
     return unload_ok
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete the stored early-warning history of a removed entry."""
+    await EarlyWarningManager(hass, entry, [], 0).async_remove()
 
 class CalitateAerCoordinator(DataUpdateCoordinator):
     """Class to manage fetching data from the API."""
@@ -102,6 +131,8 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         self.national_payload = {}
         self.root_network_ids = []
         self._config_loaded = False
+        self.warnings = None
+        self.last_locations_data = []
 
         super().__init__(
             hass,
@@ -226,11 +257,17 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             for key, station in self.nearby_stations.items()
         }
 
+    def _interval_code(self):
+        """Ask for a full day once to seed the local history, then for 3 hours."""
+        if self.warnings is not None and not self.warnings.has_history:
+            return SEED_INTERVAL_CODE
+        return DEFAULT_RECENT_INTERVAL_CODE
+
     async def _fetch_live_data_for_network(self, session, auth, network_id):
         """Fetch recent live data for one RNMCA network."""
         data_url = (
             f"{API_BASE_URL}/simplified/data/recent/network"
-            f"?networkId={network_id}&intervalCode={DEFAULT_RECENT_INTERVAL_CODE}"
+            f"?networkId={network_id}&intervalCode={self._interval_code()}"
         )
         async with session.get(data_url, auth=auth) as response:
             response.raise_for_status()
@@ -251,22 +288,31 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         """Fetch live air quality data."""
         auth = aiohttp.BasicAuth(self.username, self.password)
         try:
-            async with async_timeout.timeout(30):
+            async with async_timeout.timeout(90):
                 async with aiohttp.ClientSession() as session:
                     if not self._config_loaded:
                         await self._fetch_and_parse_config(session, auth)
 
                     if self.national_map:
-                        return await self._update_national(session, auth)
-
-                    self.national_payload = {}
-                    if not self.nearby_stations:
-                        return {}
-                    filtered_data = self._build_empty_station_data()
-                    await self._fetch_nearby_networks(session, auth, filtered_data)
-                    return filtered_data
+                        filtered_data = await self._update_national(session, auth)
+                    else:
+                        self.national_payload = {}
+                        filtered_data = {}
+                        self.last_locations_data = []
+                        if self.nearby_stations:
+                            filtered_data = self._build_empty_station_data()
+                            self.last_locations_data = await self._fetch_nearby_networks(
+                                session, auth, filtered_data
+                            )
         except Exception as err:
             raise UpdateFailed(f"Error communicating with API: {err}")
+
+        if self.warnings is not None:
+            try:
+                await self.warnings.async_process(self.last_locations_data, self.all_locations)
+            except Exception:
+                _LOGGER.exception("Early-warning evaluation failed")
+        return filtered_data
 
     async def _fetch_nearby_networks(self, session, auth, filtered_data):
         """Fetch recent data for each network that holds a nearby station."""
@@ -307,6 +353,7 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         if not locations_data:
             locations_data = await self._fetch_nearby_networks(session, auth, filtered_data)
 
+        self.last_locations_data = locations_data
         self.national_payload = build_national_payload(self.all_locations, locations_data)
         _LOGGER.debug(
             "National map payload: %s/%s stations have data",

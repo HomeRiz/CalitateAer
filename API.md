@@ -162,7 +162,7 @@ During live testing (2026-05-27), the following intervals were confirmed:
 3h, 12h, 24h, 3d, 7d
 ```
 
-The interval `1h` is **not** supported by the Simplified Data API. The integration uses `3h` as the shortest available interval.
+The interval `1h` is **not** supported by the Simplified Data API. The integration requests `3h` every hour (one `24h` request on the first run).
 
 ---
 
@@ -498,11 +498,11 @@ When a station reports an event and also provides wind speed and wind direction:
 
 | Behaviour | Detail |
 |---|---|
-| **Polling interval** | The integration polls the API at the `3h` cadence matching the shortest available cache interval |
+| **Polling interval** | The integration polls once an hour with `intervalCode=3h`, so each poll overlaps the previous one; the first run uses `24h` once to seed the local history |
 | **Actual data freshness** | The RNMCA API documentation states that recent cached data normally changes **about once per hour** |
 | **`1h` interval** | Not supported by the Simplified Data API — requesting it returns an error |
 | **Root network requests** | Requesting `networkId` of the root RNMCA network returns all locations across all subnetworks for the selected interval — avoid this unless every station nationwide is needed |
-| **Configuration versioning** | The current integration always passes `lastReceivedVersion=-1` and fetches the full configuration on each cycle. A future optimisation should store the returned version and send it back to avoid redundant configuration serialization |
+| **Configuration versioning** | The integration fetches the configuration once per start with `lastReceivedVersion=-1` |
 | **Forcing updates** | Do not use `homeassistant.update_entity` in automations targeting RNMCA sensors — the underlying cached data does not change on demand |
 
 ---

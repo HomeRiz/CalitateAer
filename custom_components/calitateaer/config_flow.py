@@ -14,12 +14,17 @@ try:
 except ImportError:
     LocationSelector = None
 
+try:
+    from homeassistant.helpers.selector import EntitySelector, EntitySelectorConfig
+except ImportError:
+    EntitySelector = None
+
 from .const import (
     DOMAIN, API_BASE_URL, CONF_USERNAME, CONF_PASSWORD, CONF_RADIUS, DEFAULT_RADIUS,
     CONF_LANGUAGE, DEFAULT_LANGUAGE, LANGUAGES,
     CONF_LOCATION_METHOD, CONF_LATITUDE, CONF_LONGITUDE, CONF_ADDRESS,
     CONF_POIS, CONF_POI_NAME, CONF_POI_COUNTY, CONF_POI_LOCALITY, CONF_POI_LOCATION,
-    CONF_ADD_MORE, CONF_NATIONAL_MAP, DEFAULT_NATIONAL_MAP,
+    CONF_ADD_MORE, CONF_NATIONAL_MAP, DEFAULT_NATIONAL_MAP, CONF_RADIATION_ENTITIES,
     METHOD_HA, METHOD_ADDRESS, METHOD_MANUAL, MAX_RADIUS, POI_DONE, ROMANIA_COUNTIES
 )
 
@@ -270,6 +275,7 @@ class CalitateAerOptionsFlowHandler(config_entries.OptionsFlow):
             self._pending_options[CONF_RADIUS] = user_input[CONF_RADIUS]
             self._pending_options[CONF_LANGUAGE] = user_input[CONF_LANGUAGE]
             self._pending_options[CONF_NATIONAL_MAP] = user_input[CONF_NATIONAL_MAP]
+            self._pending_options[CONF_RADIATION_ENTITIES] = user_input.get(CONF_RADIATION_ENTITIES, [])
             self._pending_options[CONF_POIS] = self._current_pois()
 
             if user_input.get(CONF_ADD_MORE):
@@ -290,14 +296,21 @@ class CalitateAerOptionsFlowHandler(config_entries.OptionsFlow):
             self.config_entry.data.get(CONF_NATIONAL_MAP, DEFAULT_NATIONAL_MAP)
         )
 
-        options_schema = vol.Schema({
+        current_radiation = self.config_entry.options.get(CONF_RADIATION_ENTITIES, [])
+
+        fields = {
             vol.Optional(CONF_RADIUS, default=current_radius): vol.All(
                 cv.positive_int, vol.Range(min=1, max=MAX_RADIUS)
             ),
             vol.Required(CONF_LANGUAGE, default=current_language): vol.In(LANGUAGES),
             vol.Required(CONF_NATIONAL_MAP, default=current_national): bool,
-            vol.Optional(CONF_ADD_MORE, default=False): bool,
-        })
+        }
+        if EntitySelector is not None:
+            fields[vol.Optional(CONF_RADIATION_ENTITIES, default=current_radiation)] = EntitySelector(
+                EntitySelectorConfig(domain="sensor", multiple=True)
+            )
+        fields[vol.Optional(CONF_ADD_MORE, default=False)] = bool
+        options_schema = vol.Schema(fields)
 
         return self.async_show_form(step_id="init", data_schema=options_schema)
 

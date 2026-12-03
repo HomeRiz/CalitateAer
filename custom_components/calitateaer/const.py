@@ -26,7 +26,9 @@ DEFAULT_RADIUS = 100  # Default to 100km for better coverage
 MAX_RADIUS = 250      # Allow the user to go up to 250km
 API_BASE_URL = "https://calitateaer.ro:8443/airquality"
 DEFAULT_RECENT_INTERVAL_CODE = "3h"
-DEFAULT_RECENT_POLL_HOURS = 3
+DEFAULT_RECENT_POLL_HOURS = 1
+SEED_INTERVAL_CODE = "24h"
+CONF_RADIATION_ENTITIES = "radiation_entities"
 
 # National map data (for the CalitateAer Map Card).
 # When enabled, the coordinator makes ONE root-network request

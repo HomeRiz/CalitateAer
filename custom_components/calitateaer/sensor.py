@@ -25,6 +25,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, DEFAULT_LANGUAGE, DOMAIN
+from .engine.thresholds import AIR
+from .warning_sensors import build_warning_sensors, compact, overall_state
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -294,6 +296,18 @@ async def async_setup_entry(
             if warning_key not in known_entities:
                 known_entities.add(warning_key)
                 sensors.append(CalitateAerEarlyWarningSensor(coordinator, poi, index))
+                language = _language(coordinator)
+                poi_name = poi.get("name") or _label("configured_location", language)
+                sensors.extend(
+                    build_warning_sensors(
+                        coordinator,
+                        poi,
+                        _poi_device_info(poi, index, language),
+                        f"rnmca_{_unique_location_id(poi.get('id') or poi_name or index)}",
+                        poi_name,
+                        language,
+                    )
+                )
 
             for parameter in _area_measurement_keys(coordinator.data or {}, poi):
                 area_key = ("area_measurement", poi.get("id") or poi.get("name") or index, parameter["key"])
@@ -836,14 +850,26 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
         """Return monitored point device information."""
         return _poi_device_info(self.poi, self.index, self.language)
 
+    def _engine_hazards(self):
+        """Hazards from the early-warning engine, or None before its first run."""
+        manager = getattr(self.coordinator, "warnings", None)
+        result = manager.result(self.poi) if manager else None
+        return None if result is None else result["hazards"]
+
     @property
     def native_value(self):
         """Return the overall warning state for this monitored point."""
+        hazards = self._engine_hazards()
+        if hazards is not None:
+            return overall_state([item for item in hazards if item["category"] != "station"])
         return _build_warning_report(self.coordinator.data or {}, self.poi, self.language)["state"]
 
     @property
     def extra_state_attributes(self):
         """Return warning details suitable for notifications and dashboards."""
+        hazards = self._engine_hazards()
+        if hazards is not None:
+            return self._engine_attributes(hazards)
         report = _build_warning_report(self.coordinator.data or {}, self.poi, self.language)
         return {
             "state_key": report["state"],
@@ -863,6 +889,38 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
                 "Trigger when state_key is warning or watch. Use top_event_summary, "
                 "primary_direction_from_poi, and primary_eta_minutes in notifications."
             ),
+            "attribution": _label("attribution", self.language),
+        }
+
+
+    def _engine_attributes(self, hazards):
+        """Attributes built from the engine, keeping the legacy keys."""
+        relevant = [item for item in hazards if item["category"] != "station"]
+        state = overall_state(relevant)
+        items = [compact(item) for item in relevant]
+        top = items[0] if items else {}
+        coming = [item for item in items if item["approaching"] and item["eta_minutes"] is not None]
+        soonest = min(coming, key=lambda item: item["eta_minutes"], default=None)
+        return {
+            "state_key": state,
+            "state_label": _label(state, self.language),
+            "monitored_point": self.poi.get("name"),
+            "monitored_point_latitude": self.poi.get(CONF_LATITUDE),
+            "monitored_point_longitude": self.poi.get(CONF_LONGITUDE),
+            "event_count": len(items),
+            "warning_count": sum(1 for item in items if item["severity"] == "warning"),
+            "watch_count": sum(1 for item in items if item["severity"] == "watch"),
+            "nearest_event_distance_km": min(
+                (item["nearest_km"] for item in items if item["nearest_km"] is not None), default=None
+            ),
+            "primary_direction_from_poi": top.get("direction"),
+            "primary_eta_minutes": soonest["eta_minutes"] if soonest else None,
+            "top_event_summary": top.get("summary"),
+            "events": items,
+            "limits": {
+                key: {"watch": limits["watch"], "warning": limits["warning"], "unit": limits["unit"]}
+                for key, limits in AIR.items()
+            },
             "attribution": _label("attribution", self.language),
         }
 
