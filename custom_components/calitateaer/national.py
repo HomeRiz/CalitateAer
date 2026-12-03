@@ -140,10 +140,10 @@ def _clean_unit(unit) -> str:
     return text.replace("Â", "").strip()
 
 
-def _latest_group(location_data: dict):
-    """Return the most recent simplified timestamp group for a location."""
+def _groups_newest_first(location_data: dict) -> list:
+    """Timestamp groups of a location ordered from the newest dateTime."""
     groups = location_data.get("locationDataForTimestamps") or []
-    return groups[0] if groups else None
+    return sorted(groups, key=lambda group: str(group.get("dateTime") or ""), reverse=True)
 
 
 def _latest_time(current, candidate):
@@ -202,14 +202,16 @@ def build_national_payload(all_locations: dict, locations_data, attribution: str
         if live is None:
             live = by_id.get(str(loc_id))
         if live:
-            group = _latest_group(live)
-            if group:
-                timestamp = group.get("dateTime")
-                latest_overall = _latest_time(latest_overall, timestamp)
-                general = group.get("hourlyGeneralIndex") or {}
-                aqi = general.get("code")
+            for group in _groups_newest_first(live):
+                if timestamp is None:
+                    timestamp = group.get("dateTime")
+                    latest_overall = _latest_time(latest_overall, timestamp)
+                if aqi is None:
+                    aqi = (group.get("hourlyGeneralIndex") or {}).get("code")
                 for value_data in group.get("measurementValuesData", []) or []:
                     if value_data.get("valid", True) is False:
+                        continue
+                    if "mobil" in normalize(value_data.get("measurementValueName")):
                         continue
                     key = classify_parameter(
                         value_data.get("parameter")
