@@ -34,6 +34,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, DEFAULT_LANGUAGE, DOMAIN
+from .engine.context import SEVERITY_RANK
 from .engine.thresholds import AIR
 from .warning_sensors import build_warning_sensors, compact, overall_state
 
@@ -56,7 +57,7 @@ POLLUTANT_MAP = {
     12: {"name": "Air Pressure", "unit": UnitOfPressure.HPA, "icon": "mdi:gauge", "class": SensorDeviceClass.PRESSURE},
     13: {"name": "Wind Speed", "unit": UnitOfSpeed.METERS_PER_SECOND, "icon": "mdi:wind-power", "class": SensorDeviceClass.WIND_SPEED},
     14: {"name": "Wind Direction", "unit": "deg", "icon": "mdi:compass-outline", "class": None},
-    15: {"name": "Solar Radiation", "unit": "W/m2", "icon": "mdi:sun-wireless", "class": SensorDeviceClass.IRRADIANCE},
+    15: {"name": "Solar Radiation", "unit": "W/m²", "icon": "mdi:sun-wireless", "class": SensorDeviceClass.IRRADIANCE},
     16: {"name": "Precipitation", "unit": "mm", "icon": "mdi:weather-pouring", "class": SensorDeviceClass.PRECIPITATION},
     17: {"name": "H2S (Hydrogen Sulfide)", "unit": CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, "icon": "mdi:skull-scan", "class": None},
     18: {"name": "NH3 (Ammonia)", "unit": CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, "icon": "mdi:molecule", "class": None},
@@ -913,7 +914,11 @@ class CalitateAerEarlyWarningSensor(CoordinatorEntity, SensorEntity):
         """Attributes built from the engine, keeping the legacy keys."""
         relevant = [item for item in hazards if item["category"] != "station"]
         state = overall_state(relevant)
-        items = [compact(item) for item in relevant]
+        items = sorted(
+            (compact(item) for item in relevant),
+            key=lambda item: (-SEVERITY_RANK.get(item["severity"], 0), item["relevance"] != "here",
+                              item["eta_minutes"] if item["eta_minutes"] is not None else 10**6),
+        )
         manager = getattr(self.coordinator, "warnings", None)
         result = manager.result(self.poi) if manager else None
         distant = [compact(item) for item in (result or {}).get("distant", []) if item["category"] != "station"]
@@ -1205,7 +1210,7 @@ def _measurement_unit(measurement):
     if unit_ascii == "mg/m3":
         return CONCENTRATION_MILLIGRAMS_PER_CUBIC_METER
     if unit_ascii == "w/m2":
-        return "W/m2"
+        return "W/m²"
     if unit == "°":
         return "deg"
     if unit == "m3":

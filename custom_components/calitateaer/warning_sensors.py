@@ -41,7 +41,7 @@ def compact(item: dict) -> dict:
         "relevance": item.get("relevance"),
         "summary": item.get("summary"),
         "advice": item.get("advice"),
-        "members": [member["kind"] for member in item.get("members", [])],
+        "members": list(dict.fromkeys(member["kind"] for member in item.get("members", []))),
         "value": item.get("value"),
         "unit": item.get("unit"),
         "threshold": item.get("threshold"),
