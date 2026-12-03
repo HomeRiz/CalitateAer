@@ -342,14 +342,16 @@ GET /airquality/simplified/data/recent/network?networkId=<id>&intervalCode=3h
 
 The response is a list of location data objects. Each location contains one or more timestamp groups, and each timestamp group contains a list of measurement values.
 
-The integration processes the most recent timestamp group for each station and updates the corresponding Home Assistant sensor entities.
+The integration orders the timestamp groups by `dateTime` and, for each station parameter, uses the newest group that holds a valid, non-null value. Parameters reported less often than hourly therefore keep their latest reading from the 3-hour window.
+
+Data elements carry no series id. A reading is matched to its configured series by parameter, measurement name, measurement value name and unit together. The measurement value name alone (for example "hourly values") is shared by many series at the same station and is never used on its own.
 
 ### Step 3 — Entity creation and update
 
 For each station–parameter combination:
-1. A Home Assistant sensor entity is created (if it does not already exist)
+1. A Home Assistant sensor entity is created only once the station reports a valid value for that parameter. Parameters listed in the station configuration but never reported are not created. Entities that already exist from earlier versions are kept.
 2. The entity state is set to the `usedValue` from the most recent valid measurement
-3. If `valid` is `false` or `usedValue` is `null`, the entity is set to `unavailable`
+3. When no valid, non-null value is available, the entity is set to `unavailable`. It becomes available again automatically as soon as the station reports data
 4. Attributes are populated: station name, coordinates, distance from monitored point, RNMCA station/network IDs, measurement timestamp, QA/QC state/status, AQI code and name where available
 
 Station sensors are marked as **diagnostic** and **disabled by default** on new installs — they serve as raw reference data. The area estimate sensors and early-warning sensor remain enabled by default.

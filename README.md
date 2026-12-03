@@ -119,6 +119,8 @@ For each point of interest the integration creates:
 
 A single **National stations** sensor also reports how many RNMCA stations currently have data.
 
+Sensors are created only for parameters that a station actually reports. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. If a station stops reporting a parameter, its sensor shows **Unavailable** and comes back on its own when data returns. Area estimates follow the same rule.
+
 ### Air Quality Index
 
 RNMCA uses a 1 to 6 index:

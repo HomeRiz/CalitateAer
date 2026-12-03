@@ -20,12 +20,15 @@ from homeassistant.const import (
     UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, DEFAULT_LANGUAGE, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+CACHED_READING_MAX_AGE = datetime.timedelta(hours=24)
 
 POLLUTANT_MAP = {
     1: {"name": "SO2", "unit": CONCENTRATION_MICROGRAMS_PER_CUBIC_METER, "icon": "mdi:molecule", "class": None},
@@ -265,6 +268,11 @@ async def async_setup_entry(
     """Set up the sensor platform from a config entry."""
     coordinator = hass.data[DOMAIN][entry.entry_id]
     known_entities = set()
+    registry = er.async_get(hass)
+
+    def registered(unique_id):
+        """Return True when an entity with this unique ID already exists."""
+        return registry.async_get_entity_id("sensor", DOMAIN, unique_id) is not None
 
     def discover_entities():
         """Add sensors for stations and newly discovered measurement wrappers."""
@@ -289,7 +297,10 @@ async def async_setup_entry(
 
             for parameter in _area_measurement_keys(coordinator.data or {}, poi):
                 area_key = ("area_measurement", poi.get("id") or poi.get("name") or index, parameter["key"])
-                if area_key not in known_entities:
+                if area_key not in known_entities and (
+                    parameter["has_data"]
+                    or registered(_area_unique_id(poi, index, parameter["key"], coordinator))
+                ):
                     known_entities.add(area_key)
                     sensors.append(
                         CalitateAerAreaMeasurementSensor(
@@ -319,7 +330,11 @@ async def async_setup_entry(
             for measurement in _measurement_configs(config_data):
                 measurement_id = measurement.get("id")
                 sensor_key = (location_id, "measurement", measurement_id)
-                if measurement_id is not None and sensor_key not in known_entities:
+                if measurement_id is None or sensor_key in known_entities:
+                    continue
+                reading, _ = _latest_reading(live_data, _measurement_matcher(measurement))
+                unique_id = f"rnmca_{_unique_location_id(location_id)}_measurement_{measurement_id}"
+                if reading is not None or registered(unique_id):
                     known_entities.add(sensor_key)
                     sensors.append(
                         CalitateAerMeasurementSensor(
@@ -341,7 +356,7 @@ async def async_setup_entry(
                         )
 
         if sensors:
-            async_add_entities(sensors, True)
+            async_add_entities(sensors)
 
     discover_entities()
     entry.async_on_unload(coordinator.async_add_listener(discover_entities))
@@ -373,6 +388,11 @@ class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
     def device_info(self):
         """Return station device information."""
         return _station_device_info(self.config_data, self.location_id, self.language)
+
+    @property
+    def available(self):
+        """Report unavailable while there is no usable value."""
+        return super().available and self.native_value is not None
 
     @property
     def native_value(self):
@@ -453,6 +473,11 @@ class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
         return _station_device_info(self.config_data, self.location_id, self.language)
 
     @property
+    def available(self):
+        """Report unavailable while there is no usable value."""
+        return super().available and self.native_value is not None
+
+    @property
     def native_value(self):
         """Return the measurement value."""
         try:
@@ -526,21 +551,21 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
         return _station_device_info(self.config_data, self.location_id, self.language)
 
     @property
+    def available(self):
+        """Report unavailable while the station has no usable reading for this parameter."""
+        return super().available and self.native_value is not None
+
+    @property
     def native_value(self):
-        """Return the latest simplified measurement value, or the last valid reading."""
-        latest_value = self._latest_value()
-        if latest_value is not None:
-            if not latest_value.get("valid", True):
-                return None
-            fresh = _display_value(latest_value.get("usedValue"))
-            if fresh is not None:
-                self._cached_value = fresh
-                latest_group = _latest_timestamp_group(
-                    self.coordinator.data.get(self.location_id, {}).get("live_data", {})
-                )
-                self._cached_value_time = (latest_group or {}).get("dateTime")
-            return fresh
-        return self._cached_value
+        """Return the newest valid reading, or the last valid reading while it is fresh."""
+        reading, reading_time = self._latest_value()
+        if reading is not None:
+            self._cached_value = _display_value(_reading_value(reading))
+            self._cached_value_time = reading_time
+            return self._cached_value
+        if self._cached_value is not None and _reading_is_fresh(self._cached_value_time):
+            return self._cached_value
+        return None
 
     @property
     def extra_state_attributes(self):
@@ -559,41 +584,30 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
             "specific_quality_index_id": self.measurement.get("qualityIndexSpecificId"),
         })
 
-        latest_group = _latest_timestamp_group(self.coordinator.data.get(self.location_id, {}).get("live_data", {}))
-        latest_value = self._latest_value()
-        if latest_group:
-            attributes["measurement_time"] = latest_group.get("dateTime")
-        if latest_value:
-            attributes["valid"] = latest_value.get("valid")
-            attributes["qaqc_state"] = latest_value.get("qaqcState")
-            attributes["qaqc_status"] = latest_value.get("qaqcStatus")
-            specific_index = latest_value.get("hourlySpecificIndex") or {}
+        reading, reading_time = self._latest_value()
+        if reading:
+            attributes["measurement_time"] = reading_time
+            attributes["valid"] = reading.get("valid")
+            attributes["qaqc_state"] = reading.get("qaqcState")
+            attributes["qaqc_status"] = reading.get("qaqcStatus")
+            specific_index = reading.get("hourlySpecificIndex") or {}
             if specific_index:
                 attributes["quality_index_code"] = specific_index.get("code")
                 attributes["quality_index_name"] = specific_index.get("codeName")
                 attributes["quality_index_valid"] = specific_index.get("valid")
-        if self._cached_value is not None and latest_value is None:
+            attributes["value_source"] = "live"
+        elif self._cached_value is not None:
             attributes["last_valid_reading_time"] = self._cached_value_time
             attributes["value_source"] = "cached_last_valid"
         else:
-            attributes["value_source"] = "live"
+            attributes["value_source"] = "no_data"
 
         return attributes
 
     def _latest_value(self):
-        """Return the latest matching measurement value data element."""
+        """Return the newest usable reading for this measurement and its timestamp."""
         live_data = self.coordinator.data.get(self.location_id, {}).get("live_data", {})
-        latest_group = _latest_timestamp_group(live_data)
-        if not latest_group:
-            return None
-
-        expected_name = self.measurement.get("name")
-        expected_parameter = self.measurement.get("parameter")
-        expected_unit = self.measurement.get("measurementUnit")
-        for value_data in latest_group.get("measurementValuesData", []) or []:
-            if _matches_measurement(value_data, expected_name, expected_parameter, expected_unit):
-                return value_data
-        return None
+        return _latest_reading(live_data, _measurement_matcher(self.measurement))
 
 
 class CalitateAerWeatherSummarySensor(CoordinatorEntity, SensorEntity):
@@ -621,6 +635,11 @@ class CalitateAerWeatherSummarySensor(CoordinatorEntity, SensorEntity):
     def device_info(self):
         """Return station device information."""
         return _station_device_info(self.config_data, self.location_id, self.language)
+
+    @property
+    def available(self):
+        """Report unavailable while there is no usable value."""
+        return super().available and self.native_value is not None
 
     @property
     def native_value(self):
@@ -736,12 +755,10 @@ class CalitateAerAreaMeasurementSensor(CoordinatorEntity, SensorEntity):
         self._cached_report = {}
 
         poi_name = poi.get("name") or _label("configured_location", self.language)
-        unique_poi_id = _unique_location_id(poi.get("id") or poi_name or index)
-        unique_parameter = _unique_location_id(parameter_key)
         area_estimate = _label("area_estimate", self.language)
 
         self._attr_name = f"RNMCA {poi_name} {area_estimate} {parameter_label}"
-        self._attr_unique_id = f"rnmca_{unique_poi_id}_area_{unique_parameter}"
+        self._attr_unique_id = _area_unique_id(poi, index, parameter_key, coordinator)
         self._attr_icon = _measurement_icon(parameter_label)
         self._attr_native_unit_of_measurement = unit
         self._attr_device_class = _measurement_device_class(parameter_label)
@@ -761,7 +778,17 @@ class CalitateAerAreaMeasurementSensor(CoordinatorEntity, SensorEntity):
         if value is not None:
             self._cached_value = value
             self._cached_report = report
-        return value if value is not None else self._cached_value
+            return value
+        if self._cached_value is not None and _reading_is_fresh(
+            self._cached_report.get("latest_measurement_time")
+        ):
+            return self._cached_value
+        return None
+
+    @property
+    def available(self):
+        """Report unavailable while no nearby station has a usable reading."""
+        return super().available and self.native_value is not None
 
     @property
     def extra_state_attributes(self):
@@ -916,7 +943,7 @@ def _has_weather_measurement(config_data):
 
 
 def _area_measurement_keys(data, poi):
-    """Return unique measurement parameters available for a monitored point."""
+    """Return measurement parameters for a monitored point, flagging those with live data."""
     parameters = {}
     for location_data in data.values():
         config_data = location_data.get("config", {})
@@ -924,16 +951,18 @@ def _area_measurement_keys(data, poi):
             continue
 
         for measurement in _measurement_configs(config_data):
-            _add_area_measurement_key(parameters, measurement)
+            _add_area_measurement_key(parameters, measurement, has_data=False)
 
-        latest_group = _latest_timestamp_group(location_data.get("live_data", {}))
-        for measurement in (latest_group or {}).get("measurementValuesData", []) or []:
-            _add_area_measurement_key(parameters, measurement)
+        for group in _timestamp_groups(location_data.get("live_data", {})):
+            for measurement in group.get("measurementValuesData", []) or []:
+                _add_area_measurement_key(
+                    parameters, measurement, has_data=_reading_value(measurement) is not None
+                )
 
     return sorted(parameters.values(), key=lambda item: item["label"])
 
 
-def _add_area_measurement_key(parameters, measurement):
+def _add_area_measurement_key(parameters, measurement, has_data):
     """Add one area parameter key from either config or live measurement data."""
     label = _measurement_label(measurement)
     key = _parameter_key(label)
@@ -942,26 +971,113 @@ def _add_area_measurement_key(parameters, measurement):
             "key": key,
             "label": label,
             "unit": _measurement_unit(measurement),
+            "has_data": has_data,
         }
+    elif has_data:
+        parameters[key]["has_data"] = True
+
+
+def _area_unique_id(poi, index, parameter_key, coordinator):
+    """Return the unique ID of the area estimate sensor for one parameter."""
+    poi_name = poi.get("name") or _label("configured_location", _language(coordinator))
+    unique_poi_id = _unique_location_id(poi.get("id") or poi_name or index)
+    return f"rnmca_{unique_poi_id}_area_{_unique_location_id(parameter_key)}"
+
+
+def _timestamp_groups(live_data):
+    """Return simplified timestamp groups ordered newest first."""
+    groups = [
+        group
+        for group in (live_data or {}).get("locationDataForTimestamps") or []
+        if isinstance(group, dict)
+    ]
+    return sorted(groups, key=lambda group: group.get("dateTime") or "", reverse=True)
 
 
 def _latest_timestamp_group(live_data):
     """Return the most recent simplified timestamp group."""
-    timestamp_groups = live_data.get("locationDataForTimestamps") or []
-    if not timestamp_groups:
+    groups = _timestamp_groups(live_data)
+    return groups[0] if groups else None
+
+
+def _reading_value(value_data):
+    """Return the numeric value of a usable reading, or None when it is invalid or empty."""
+    if not value_data.get("valid", True):
         return None
-    return timestamp_groups[0]
+    return _float_or_none(value_data.get("usedValue", value_data.get("value")))
 
 
-def _matches_measurement(value_data, expected_name, expected_parameter, expected_unit):
-    """Match simplified data values to their config definition."""
-    if expected_name and value_data.get("measurementValueName") == expected_name:
-        return True
-    return (
-        expected_parameter
-        and value_data.get("parameter") == expected_parameter
-        and (not expected_unit or value_data.get("measurementUnit") == expected_unit)
+def _latest_reading(live_data, matcher):
+    """Return the newest usable reading accepted by matcher and its timestamp."""
+    for group in _timestamp_groups(live_data):
+        for value_data in group.get("measurementValuesData", []) or []:
+            if matcher(value_data) and _reading_value(value_data) is not None:
+                return value_data, group.get("dateTime")
+    return None, None
+
+
+def _measurement_matcher(measurement):
+    """Return a matcher for live readings of one configured station measurement."""
+    expected = _series_identity(
+        measurement.get("parameter"),
+        measurement.get("measurementName"),
+        measurement.get("name"),
+        measurement.get("measurementUnit"),
     )
+
+    def matches(value_data):
+        actual = _series_identity(
+            value_data.get("parameter"),
+            value_data.get("measurementName"),
+            value_data.get("measurementValueName"),
+            value_data.get("measurementUnit"),
+        )
+        if not expected[0] or actual[0] != expected[0]:
+            return False
+        return all(not want or want == have for want, have in zip(expected[1:], actual[1:]))
+
+    return matches
+
+
+def _series_identity(parameter, measurement_name, value_name, unit):
+    """Return the fields that together identify one data series at a location.
+
+    Readings carry no id, and the measurement value name alone is shared by many
+    series (e.g. every hourly series). The parameter must always match; the other
+    fields are compared whenever the configuration provides them.
+    """
+    return tuple(_normalized_text(item) for item in (parameter, measurement_name, value_name, unit))
+
+
+def _normalized_text(value):
+    """Normalize names and unit symbols so equivalent spellings compare equal."""
+    text = str(value or "").replace("\u00b5", "\u03bc").replace("\u00b3", "3")
+    return " ".join(text.split()).casefold()
+
+
+def _parameter_matcher(parameter_key):
+    """Return a matcher for live readings of one area parameter."""
+    return lambda value_data: _parameter_key(
+        value_data.get("parameter") or value_data.get("measurementValueName")
+    ) == parameter_key
+
+
+def _reading_is_fresh(reading_time, now=None):
+    """Return True while a cached reading is recent enough to keep showing.
+
+    reading_time is the API dateTime string of the last valid reading,
+    e.g. "2026-12-03T14:00:00Z", or None when it is unknown.
+    """
+    if not reading_time:
+        return False
+    try:
+        taken = datetime.datetime.fromisoformat(str(reading_time).replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if taken.tzinfo is None:
+        taken = taken.replace(tzinfo=datetime.timezone.utc)
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return now - taken <= CACHED_READING_MAX_AGE
 
 
 def _measurement_label(measurement):
@@ -1160,28 +1276,21 @@ def _area_measurement_report(data, poi, parameter_key):
         if not _poi_matches(config_data.get("poi", {}), poi):
             continue
 
-        latest_group = _latest_timestamp_group(location_data.get("live_data", {}))
-        if not latest_group:
+        reading, reading_time = _latest_reading(
+            location_data.get("live_data", {}), _parameter_matcher(parameter_key)
+        )
+        if reading is None:
             continue
 
         distance = _float_or_none(config_data.get("distance"))
-        weight = _distance_weight(distance)
-        latest_time = _latest_time(latest_time, latest_group.get("dateTime"))
-        for value_data in latest_group.get("measurementValuesData", []) or []:
-            if not value_data.get("valid", True):
-                continue
-            if _parameter_key(value_data.get("parameter") or value_data.get("measurementValueName")) != parameter_key:
-                continue
-            value = _float_or_none(value_data.get("usedValue", value_data.get("value")))
-            if value is None:
-                continue
-            values.append({
-                "value": value,
-                "weight": weight,
-                "distance": distance,
-                "station": _station_name(config_data, location_id),
-                "measurement_time": latest_group.get("dateTime"),
-            })
+        latest_time = _latest_time(latest_time, reading_time)
+        values.append({
+            "value": _reading_value(reading),
+            "weight": _distance_weight(distance),
+            "distance": distance,
+            "station": _station_name(config_data, location_id),
+            "measurement_time": reading_time,
+        })
 
     estimate = _weighted_average(values)
     distances = [
