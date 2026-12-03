@@ -100,6 +100,7 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         self.nearby_stations = {}
         self.all_locations = {}
         self.national_payload = {}
+        self.root_network_ids = []
         self._config_loaded = False
 
         super().__init__(
@@ -132,6 +133,9 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             response.raise_for_status()
             data = await response.json()
             networks = self._network_roots(data)
+            self.root_network_ids = [
+                network.get("id") for network in networks if network.get("id") is not None
+            ]
             if networks:
                 self._extract_locations_recursive(networks)
             self._config_loaded = bool(self.all_locations)
@@ -252,58 +256,57 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                     if not self._config_loaded:
                         await self._fetch_and_parse_config(session, auth)
 
-                    # National mode: ONE root-network request (networkId=1)
-                    # returns the entire national dataset, which feeds both the
-                    # nearby POI entities and the national map payload.
                     if self.national_map:
                         return await self._update_national(session, auth)
 
+                    self.national_payload = {}
                     if not self.nearby_stations:
                         return {}
-
                     filtered_data = self._build_empty_station_data()
-                    network_ids = {
-                        station.get("network_id") or 1
-                        for station in self.nearby_stations.values()
-                    }
-
-                    for network_id in network_ids:
-                        try:
-                            raw_data = await self._fetch_live_data_for_network(session, auth, network_id)
-                        except aiohttp.ClientResponseError as err:
-                            _LOGGER.warning(
-                                "Failed to fetch RNMCA live data for network %s: %s",
-                                network_id,
-                                err,
-                            )
-                            continue
-                        self._apply_live_data(filtered_data, raw_data)
-
-                    self.national_payload = {}
+                    await self._fetch_nearby_networks(session, auth, filtered_data)
                     return filtered_data
         except Exception as err:
             raise UpdateFailed(f"Error communicating with API: {err}")
 
-    async def _update_national(self, session, auth):
-        """Fetch the whole national dataset in one root-network call.
+    async def _fetch_nearby_networks(self, session, auth, filtered_data):
+        """Fetch recent data for each network that holds a nearby station."""
+        locations_data = []
+        network_ids = {
+            station.get("network_id")
+            for station in self.nearby_stations.values()
+            if station.get("network_id") is not None
+        }
+        for network_id in sorted(network_ids):
+            try:
+                raw_data = await self._fetch_live_data_for_network(session, auth, network_id)
+            except aiohttp.ClientResponseError as err:
+                _LOGGER.warning("Failed to fetch RNMCA live data for network %s: %s", network_id, err)
+                continue
+            self._apply_live_data(filtered_data, raw_data)
+            locations_data.extend(self._locations_data(raw_data))
+        return locations_data
 
-        The RNMCA Simplified API returns every location for networkId=1, so a
-        single request per poll covers all ~186 stations while staying within
-        rate limits. The same response also feeds the nearby POI entities, so
-        national mode makes fewer calls than per-network mode.
+    async def _update_national(self, session, auth):
+        """Fetch the national dataset for the map, falling back to nearby networks.
+
+        The root network ids come from the configuration. If the API refuses
+        the root request, the nearby networks are fetched instead so the
+        station sensors keep working and the map shows the stations it has.
         """
         filtered_data = self._build_empty_station_data()
-        try:
-            raw_data = await self._fetch_live_data_for_network(
-                session, auth, ROOT_NETWORK_ID
-            )
-        except aiohttp.ClientResponseError as err:
-            _LOGGER.warning("Failed to fetch RNMCA national data: %s", err)
-            self.national_payload = build_national_payload(self.all_locations, [])
-            return filtered_data
+        locations_data = []
+        for network_id in self.root_network_ids or [ROOT_NETWORK_ID]:
+            try:
+                raw_data = await self._fetch_live_data_for_network(session, auth, network_id)
+            except aiohttp.ClientResponseError as err:
+                _LOGGER.warning("Failed to fetch RNMCA national data for network %s: %s", network_id, err)
+                continue
+            self._apply_live_data(filtered_data, raw_data)
+            locations_data.extend(self._locations_data(raw_data))
 
-        locations_data = self._locations_data(raw_data)
-        self._apply_live_data(filtered_data, raw_data)
+        if not locations_data:
+            locations_data = await self._fetch_nearby_networks(session, auth, filtered_data)
+
         self.national_payload = build_national_payload(self.all_locations, locations_data)
         _LOGGER.debug(
             "National map payload: %s/%s stations have data",

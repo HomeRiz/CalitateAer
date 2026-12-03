@@ -880,6 +880,8 @@ class CalitateAerNationalStationsSensor(CoordinatorEntity, SensorEntity):
 
     _attr_entity_registry_enabled_default = True
 
+    _unrecorded_attributes = frozenset({"stations", "units"})
+
     def __init__(self, coordinator):
         """Initialize the national stations sensor."""
         super().__init__(coordinator)
