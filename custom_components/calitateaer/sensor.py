@@ -535,7 +535,9 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
         parameter_name = _measurement_label(measurement)
         unique_location_id = _unique_location_id(location_id)
 
-        self._attr_name = f"RNMCA {poi_name} {station_name} {parameter_name}"
+        self._attr_name = (
+            f"RNMCA {poi_name} {station_name} {_series_display_name(measurement, config_data)}"
+        )
         self._attr_unique_id = f"rnmca_{unique_location_id}_measurement_{self.measurement_id}"
         self._attr_icon = _measurement_icon(parameter_name)
         self._attr_native_unit_of_measurement = _measurement_unit(measurement)
@@ -1039,6 +1041,19 @@ def _measurement_matcher(measurement):
         return all(not want or want == have for want, have in zip(expected[1:], actual[1:]))
 
     return matches
+
+
+def _series_display_name(measurement, config_data):
+    """Return the parameter label, adding the series name when the station has several."""
+    label = _measurement_label(measurement)
+    siblings = [
+        item
+        for item in _measurement_configs(config_data)
+        if _measurement_label(item) == label
+    ]
+    if len(siblings) > 1 and measurement.get("name"):
+        return f"{label} ({measurement['name']})"
+    return label
 
 
 def _series_identity(parameter, measurement_name, value_name, unit):
