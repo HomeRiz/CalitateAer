@@ -1,0 +1,125 @@
+"""Human-readable texts for hazards and log entries (English and Romanian)."""
+from __future__ import annotations
+
+from .geo import compass8
+
+TITLES = {
+    "pollution": {"en": "High {param}", "ro": "{param} ridicat"},
+    "ozone_episode": {"en": "Ozone episode likely", "ro": "Episod de ozon probabil"},
+    "smoke": {"en": "Smoke (combustion)", "ro": "Fum (ardere)"},
+    "dust": {"en": "Dust intrusion", "ro": "Intruziune de praf"},
+    "stagnation": {"en": "Stagnant air (inversion)", "ro": "Aer stagnant (inversiune)"},
+    "radiation": {"en": "Elevated radiation", "ro": "Radiatie crescuta"},
+    "heavy_rain": {"en": "Heavy rain", "ro": "Ploaie abundenta"},
+    "rain_area": {"en": "Rain area nearby", "ro": "Zona de ploaie in apropiere"},
+    "wet_ground": {"en": "Saturated ground", "ro": "Sol saturat"},
+    "flood_risk": {"en": "Flood risk", "ro": "Risc de inundatii"},
+    "pressure_drop": {"en": "Rapid pressure drop (storm)", "ro": "Scadere rapida a presiunii (furtuna)"},
+    "strong_wind": {"en": "Strong wind", "ro": "Vant puternic"},
+    "heat": {"en": "Heat", "ro": "Canicula"},
+    "extreme_cold": {"en": "Extreme cold", "ro": "Ger"},
+    "freezing_rain": {"en": "Freezing rain", "ro": "Ploaie inghetata"},
+    "ice_risk": {"en": "Ice risk", "ro": "Risc de polei"},
+    "fog": {"en": "Fog", "ro": "Ceata"},
+    "drought": {"en": "Drought conditions", "ro": "Seceta"},
+    "station_silent": {"en": "Station not reporting", "ro": "Statie fara date"},
+    "stuck_sensor": {"en": "Sensor value stuck", "ro": "Senzor blocat"},
+}
+
+PARAMS = {
+    "no2": "NO2", "so2": "SO2", "o3": "O3", "pm10": "PM10", "pm25": "PM2.5", "co": "CO",
+    "benzene": "benzene", "h2s": "H2S", "nh3": "NH3", "toluene": "toluene",
+    "xylene": "xylene", "ethylbenzene": "ethylbenzene",
+}
+
+SEVERITY = {"watch": {"en": "watch", "ro": "atentie"}, "warning": {"en": "warning", "ro": "avertizare"}}
+
+LOG = {
+    "started": {
+        "en": "{title} ({severity}) detected at {stations}.",
+        "ro": "{title} ({severity}) detectat la {stations}.",
+    },
+    "ended": {"en": "{title} has cleared.", "ro": "{title} a disparut."},
+    "escalated": {"en": "{title} raised to {severity}.", "ro": "{title} a crescut la {severity}."},
+    "eased": {"en": "{title} eased to {severity}.", "ro": "{title} a scazut la {severity}."},
+    "approaching": {
+        "en": "{title} is heading toward you from the {direction} at {speed} km/h, ETA {eta}.",
+        "ro": "{title} se indreapta spre tine dinspre {direction} cu {speed} km/h, ETA {eta}.",
+    },
+    "not_approaching": {
+        "en": "{title} is no longer heading toward you ({reason}).",
+        "ro": "{title} nu se mai indreapta spre tine ({reason}).",
+    },
+    "eta_changed": {
+        "en": "{title}: ETA changed from {old_eta} to {eta} ({reason}).",
+        "ro": "{title}: ETA s-a schimbat din {old_eta} in {eta} ({reason}).",
+    },
+    "direction_changed": {
+        "en": "{title} changed course: now moving toward the {heading} (was {old_heading}).",
+        "ro": "{title} si-a schimbat directia: acum se deplaseaza spre {heading} (inainte {old_heading}).",
+    },
+}
+
+REASONS = {
+    "slowed": {"en": "slowed from {old_speed} to {speed} km/h", "ro": "a incetinit de la {old_speed} la {speed} km/h"},
+    "sped_up": {"en": "sped up from {old_speed} to {speed} km/h", "ro": "a accelerat de la {old_speed} la {speed} km/h"},
+    "turned": {"en": "direction shifted {turn}°", "ro": "directia s-a schimbat cu {turn}°"},
+    "wind_shift": {"en": "the wind shifted", "ro": "vantul si-a schimbat directia"},
+    "calm_wind": {"en": "the wind calmed", "ro": "vantul s-a calmat"},
+    "passed": {"en": "expected arrival time passed", "ro": "ora estimata a trecut"},
+    "new_data": {"en": "new measurements", "ro": "masuratori noi"},
+    "unknown": {"en": "not enough data", "ro": "date insuficiente"},
+}
+
+UNKNOWN_ETA = {"en": "unknown", "ro": "necunoscut"}
+NOW_ETA = {"en": "now", "ro": "acum"}
+
+
+def pick(table: dict, language: str) -> str:
+    """Return the text for a language, falling back to English."""
+    return table.get(language) or table["en"]
+
+
+def title(item: dict, language: str) -> str:
+    """Return the localized title of a hazard."""
+    template = pick(TITLES.get(item["kind"], {"en": item["kind"]}), language)
+    return template.format(param=PARAMS.get(item["key"], item["key"]))
+
+
+def severity_label(severity: str, language: str) -> str:
+    """Return the localized severity word."""
+    return pick(SEVERITY.get(severity, {"en": severity}), language)
+
+
+def eta_text(minutes, language: str) -> str:
+    """Format an ETA in minutes as minutes, hours or days."""
+    if minutes is None:
+        return pick(UNKNOWN_ETA, language)
+    if minutes <= 0:
+        return pick(NOW_ETA, language)
+    if minutes < 90:
+        return f"~{int(minutes)} min"
+    hours = minutes / 60.0
+    if hours < 36:
+        return f"~{hours:.1f} h"
+    return f"~{hours / 24.0:.1f} " + ("days" if language != "ro" else "zile")
+
+
+def direction_text(bearing, language: str) -> str:
+    """Return a compass direction, unknown when missing."""
+    return compass8(bearing) or pick(UNKNOWN_ETA, language)
+
+
+def summary(item: dict, language: str) -> str:
+    """One line describing a hazard, ready for notifications."""
+    parts = [f"{title(item, language)} ({severity_label(item['severity'], language)})"]
+    if item.get("value") is not None and item.get("unit"):
+        parts.append(f"{item['value']:g} {item['unit']}")
+    if item.get("direction"):
+        parts.append(("from " if language != "ro" else "dinspre ") + item["direction"])
+    if item.get("nearest_km") is not None:
+        parts.append(f"{item['nearest_km']:.0f} km")
+    movement = item.get("movement") or {}
+    if movement.get("approaching"):
+        parts.append("ETA " + eta_text(movement.get("eta_minutes"), language))
+    return ", ".join(parts)

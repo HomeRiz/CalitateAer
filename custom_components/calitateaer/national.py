@@ -31,7 +31,7 @@ Payload shape (the contract the map card reads from
     }
 
 Curated reading keys: pm10, pm25, no2, so2, o3, co, nox, no, benzene, h2s,
-nh3, wind_speed, wind_dir, solar, temp, humidity, pressure.
+nh3, wind_speed, wind_dir, solar, temp, humidity, pressure, rain.
 """
 from __future__ import annotations
 
@@ -56,6 +56,7 @@ CURATED_KEYS = [
     "temp",
     "humidity",
     "pressure",
+    "rain",
 ]
 
 _GAS_TOKENS = ("so2", "no2", "nox", "o3", "co", "h2s", "nh3", "no")
@@ -106,6 +107,8 @@ def classify_parameter(name) -> str | None:
         return "humidity"
     if "presiun" in normalized or "pressure" in normalized:
         return "pressure"
+    if "precipit" in normalized or "rain" in normalized:
+        return "rain"
 
     # Gases and benzene match as exact tokens so "Etilbenzen" (ethylbenzene),
     # "Toluen", xylenes, "Nt", "CS" etc. are NOT misread as a curated parameter.
