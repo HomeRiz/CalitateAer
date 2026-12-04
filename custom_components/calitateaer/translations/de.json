@@ -66,11 +66,13 @@
           "language": "Anzeigesprache",
           "add_more": "Uberwachten Punkt hinzufugen",
           "radiation_entities": "Radiation dose-rate sensors (optional, µSv/h or nSv/h)",
-          "alert_radius": "Alert radius (km)"
+          "alert_radius": "Alert radius (km)",
+          "zones": "Home Assistant zones to monitor"
         },
         "data_description": {
           "radiation_entities": "Pick Geiger counter or radiation sensors already in Home Assistant. They feed the radiation warning.",
-          "alert_radius": "Warnings closer than this count as in your area. Farther ones only alert when they are heading your way."
+          "alert_radius": "Warnings closer than this count as in your area. Farther ones only alert when they are heading your way.",
+          "zones": "Each zone becomes a monitored point. Stations shared by several points get one set of sensors."
         }
       }
     }
@@ -101,6 +103,19 @@
         "hours": {
           "name": "Hours",
           "description": "How long to stay quiet."
+        }
+      }
+    }
+  },
+  "issues": {
+    "new_zone": {
+      "title": "Monitor the {zone} zone with RNMCA?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Add the {zone} zone",
+            "description": "Adds the zone as a monitored point with its own warnings and area estimates. Stations already in use are not duplicated."
+          }
         }
       }
     }

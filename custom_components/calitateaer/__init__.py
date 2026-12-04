@@ -13,7 +13,9 @@ import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
+from .zones import async_watch_zones, refresh_zone_coordinates
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.const import Platform
 
@@ -81,6 +83,22 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         _LOGGER.warning("Could not register the CalitateAer warning map card", exc_info=True)
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Turn on the station sensors that older versions created disabled."""
+    if entry.version == 1 and entry.minor_version < 2:
+        registry = er.async_get(hass)
+        for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if entity.disabled_by is not er.RegistryEntryDisabler.INTEGRATION:
+                continue
+            if "mobil" in (entity.original_name or "").lower():
+                continue
+            if "_hazard_" in entity.unique_id:
+                continue
+            registry.async_update_entity(entity.entity_id, disabled_by=None)
+        hass.config_entries.async_update_entry(entry, minor_version=2)
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up RNMCA Air Quality from a config entry."""
     hass.data.setdefault(DOMAIN, {})
@@ -96,6 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Set up listener for option updates (Radius changes)
     entry.async_on_unload(entry.add_update_listener(update_listener))
+    entry.async_on_unload(async_watch_zones(hass, entry))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -202,7 +221,7 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         """Return monitored points from the entry, with legacy fallback."""
         pois = self.entry.options.get(CONF_POIS, self.entry.data.get(CONF_POIS))
         if pois:
-            return pois
+            return refresh_zone_coordinates(self.hass, pois)
 
         return [{
             "id": "primary",
@@ -216,23 +235,29 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         """Fetch the full API config to find stations."""
         self.nearby_stations = {}
         self.all_locations = {}
-        config_url = f"{API_BASE_URL}/simplified/config/all?lastReceivedVersion=-1"
-        async with session.get(config_url, auth=auth) as response:
-            response.raise_for_status()
-            data = await response.json()
-            networks = self._network_roots(data)
-            self.root_network_ids = [
-                network.get("id") for network in networks if network.get("id") is not None
-            ]
-            if networks:
-                self._extract_locations_recursive(networks)
-            self._config_loaded = bool(self.all_locations)
-            _LOGGER.info(
-                "Found %s stations within %skm (%s locations nationwide)",
-                len(self.nearby_stations),
-                self.radius,
-                len(self.all_locations),
-            )
+        memo = self.hass.data.setdefault(f"{DOMAIN}_config", {})
+        held = memo.get(self.username)
+        if held and time.time() - held[0] < MIN_FETCH_SECONDS:
+            data = held[1]
+        else:
+            config_url = f"{API_BASE_URL}/simplified/config/all?lastReceivedVersion=-1"
+            async with session.get(config_url, auth=auth) as response:
+                response.raise_for_status()
+                data = await response.json()
+            memo[self.username] = (time.time(), data)
+        networks = self._network_roots(data)
+        self.root_network_ids = [
+            network.get("id") for network in networks if network.get("id") is not None
+        ]
+        if networks:
+            self._extract_locations_recursive(networks)
+        self._config_loaded = bool(self.all_locations)
+        _LOGGER.info(
+            "Found %s stations within %skm (%s locations nationwide)",
+            len(self.nearby_stations),
+            self.radius,
+            len(self.all_locations),
+        )
 
     @staticmethod
     def _network_roots(data):
@@ -321,9 +346,12 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
     def _fresh_cache(self):
         """The cached answer when the last real fetch is under 55 minutes old."""
         cache, self._cache = self._cache, None
-        if cache and time.time() - cache.get("time", 0) < MIN_FETCH_SECONDS:
-            return cache
-        return None
+        if not cache or time.time() - cache.get("time", 0) >= MIN_FETCH_SECONDS:
+            return None
+        wanted = {str(station["station_id"]) for station in self.nearby_stations.values()}
+        if "stations" in cache and not wanted <= set(cache["stations"]):
+            return None
+        return cache
 
     def _save_cache(self):
         """Keep the newest value of each series for the stations in use."""
@@ -334,7 +362,13 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             if loc.get("locationId", loc.get("id")) in wanted
         ]
         self._cache_store.async_delay_save(
-            lambda: {"time": int(time.time()), "national": self.national_payload, "nearby": nearby}, 5
+            lambda: {
+                "time": int(time.time()),
+                "stations": sorted(str(station_id) for station_id in wanted),
+                "national": self.national_payload,
+                "nearby": nearby,
+            },
+            5,
         )
 
     def _interval_code(self):

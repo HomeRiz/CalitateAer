@@ -98,6 +98,12 @@ Credentials are personal and non-transferable. See [TERMS_AND_CONDITIONS.md](TER
 
 Radius, language and points of interest can be changed later from the integration **Configure** menu.
 
+### Home Assistant zones
+
+In **Configure**, pick any of your Home Assistant zones to monitor. Each zone becomes a point of interest with its own warnings and area estimates, and follows the zone if you move or rename it. When you create a new zone, a notice in **Settings → Repairs** offers to add it; ignore it if you do not want that zone monitored. A zone at the same spot as an existing point (usually the home zone) is skipped.
+
+Stations shared by several points get one set of sensors, owned by the first point that covers them, so adding a point never duplicates station sensors.
+
 ---
 
 ## Data Updates
@@ -123,9 +129,11 @@ For each point of interest the integration creates:
 | **Hazard sensors** (air, rain and flood, storm, heat, cold and ice, fog, drought, radiation, station health) | `clear`, `watch` or `warning` per category, with the top hazard and its ETA as attributes |
 | **Hazard arrival** | Minutes until the soonest hazard reaches the location; unknown when nothing is heading your way |
 | **Warning log** | Latest log message; the last 30 entries are in the `entries` attribute |
-| **Station sensors** | Individual measurements per station (diagnostic, disabled by default on new installs) |
+| **Station sensors** | Every measurement of every station within the radius. Moving-average series, which repeat the hourly values, start disabled. Station details such as coordinates and QA state stay out of the recorder database |
 
 A single **National stations** sensor also reports how many RNMCA stations currently have data.
+
+Versions before 1.6.0 created station sensors disabled. Updating to 1.6.0 turns on the ones the integration disabled; sensors you disabled yourself stay off. A large radius means many sensors: 250 km around Bucharest is about 120 stations and 1,900 sensors, so pick the radius you actually need.
 
 Sensors are created only for parameters that a station actually reports. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. If a station stops reporting a parameter, its sensor shows **Unavailable** and comes back on its own when data returns. Area estimates follow the same rule.
 

@@ -23,10 +23,12 @@ from .const import (
     DOMAIN, API_BASE_URL, CONF_USERNAME, CONF_PASSWORD, CONF_RADIUS, DEFAULT_RADIUS,
     CONF_LANGUAGE, DEFAULT_LANGUAGE, LANGUAGES,
     CONF_LOCATION_METHOD, CONF_LATITUDE, CONF_LONGITUDE, CONF_ADDRESS,
-    CONF_POIS, CONF_POI_NAME, CONF_POI_COUNTY, CONF_POI_LOCALITY, CONF_POI_LOCATION,
+    CONF_POIS, CONF_ZONES, CONF_POI_NAME, CONF_POI_COUNTY, CONF_POI_LOCALITY, CONF_POI_LOCATION,
     CONF_ADD_MORE, CONF_NATIONAL_MAP, DEFAULT_NATIONAL_MAP, CONF_RADIATION_ENTITIES, CONF_ALERT_RADIUS, DEFAULT_ALERT_RADIUS,
     METHOD_HA, METHOD_ADDRESS, METHOD_MANUAL, MAX_RADIUS, POI_DONE, ROMANIA_COUNTIES
 )
+
+from .zones import configured_zones, sync_zone_pois
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +80,7 @@ async def geocode_romania_locality(county_code, locality):
 class CalitateAerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for RNMCA Air Quality."""
     VERSION = 1
+    MINOR_VERSION = 2
 
     def __init__(self):
         """Initialize the config flow."""
@@ -306,7 +309,9 @@ class CalitateAerOptionsFlowHandler(config_entries.OptionsFlow):
             self._pending_options[CONF_NATIONAL_MAP] = user_input[CONF_NATIONAL_MAP]
             self._pending_options[CONF_RADIATION_ENTITIES] = user_input.get(CONF_RADIATION_ENTITIES, [])
             self._pending_options[CONF_ALERT_RADIUS] = user_input.get(CONF_ALERT_RADIUS, DEFAULT_ALERT_RADIUS)
-            self._pending_options[CONF_POIS] = self._current_pois()
+            self._pending_options[CONF_POIS] = sync_zone_pois(
+                self.hass, self._current_pois(), user_input.get(CONF_ZONES, [])
+            )
 
             if user_input.get(CONF_ADD_MORE):
                 return await self.async_step_poi()
@@ -342,6 +347,10 @@ class CalitateAerOptionsFlowHandler(config_entries.OptionsFlow):
         if EntitySelector is not None:
             fields[vol.Optional(CONF_RADIATION_ENTITIES, default=current_radiation)] = EntitySelector(
                 EntitySelectorConfig(domain="sensor", multiple=True)
+            )
+        if EntitySelector is not None:
+            fields[vol.Optional(CONF_ZONES, default=configured_zones(self._current_pois()))] = EntitySelector(
+                EntitySelectorConfig(domain="zone", multiple=True)
             )
         fields[vol.Optional(CONF_ADD_MORE, default=False)] = bool
         options_schema = vol.Schema(fields)

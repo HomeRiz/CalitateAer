@@ -67,11 +67,13 @@
           "language": "Limba afisata",
           "add_more": "Adauga punct monitorizat",
           "radiation_entities": "Senzori de radiatie (optional, µSv/h sau nSv/h)",
-          "alert_radius": "Raza de alerta (km)"
+          "alert_radius": "Raza de alerta (km)",
+          "zones": "Zone Home Assistant monitorizate"
         },
         "data_description": {
           "radiation_entities": "Alege contoare Geiger sau senzori de radiatie din Home Assistant. Ei alimenteaza avertizarea de radiatie.",
-          "alert_radius": "Avertizarile mai apropiate de atat sunt considerate in zona ta. Cele mai departate alerteaza doar daca se indreapta spre tine."
+          "alert_radius": "Avertizarile mai apropiate de atat sunt considerate in zona ta. Cele mai departate alerteaza doar daca se indreapta spre tine.",
+          "zones": "Fiecare zona devine un punct monitorizat. Senzorii statiilor comune se creeaza o singura data."
         }
       }
     }
@@ -102,6 +104,19 @@
         "hours": {
           "name": "Ore",
           "description": "Cat timp sa fie liniste."
+        }
+      }
+    }
+  },
+  "issues": {
+    "new_zone": {
+      "title": "Monitorizezi zona {zone} cu RNMCA?",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Adauga zona {zone}",
+            "description": "Adauga zona ca punct monitorizat, cu avertizari si estimari pentru zona ei. Statiile deja folosite nu se dubleaza."
+          }
         }
       }
     }

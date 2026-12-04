@@ -29,6 +29,7 @@ except (ImportError, AttributeError):
         CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
         CONCENTRATION_MILLIGRAMS_PER_CUBIC_METER,
     )
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -337,7 +338,10 @@ async def async_setup_entry(
                         )
                     )
 
+        owners = station_owners(coordinator.data or {})
         for location_id, location_data in (coordinator.data or {}).items():
+            if owners.get(str(location_data.get("station_id"))) != location_id:
+                continue
             live_data = location_data.get("live_data", {})
             config_data = location_data.get("config", {})
 
@@ -383,11 +387,66 @@ async def async_setup_entry(
             async_add_entities(sensors)
 
     discover_entities()
+    remove_duplicate_stations(hass, entry, coordinator.data or {})
     entry.async_on_unload(coordinator.async_add_listener(discover_entities))
+
+
+def station_owners(data: dict) -> dict:
+    """Map each station to the first monitored point that covers it.
+
+    Several points can share a station; its sensors are created once, under the
+    earliest point, so adding a point never duplicates existing station sensors.
+    """
+    owners = {}
+    for key, location_data in data.items():
+        owners.setdefault(str(location_data.get("station_id")), key)
+    return owners
+
+
+STATION_SUFFIXES = ("_general_index", "_weather_summary", "_measurement_", "_sensor_")
+
+
+def remove_duplicate_stations(hass, entry, data: dict) -> None:
+    """Remove station sensors and devices left over from per-point duplicates."""
+    owners = station_owners(data)
+    extra = {
+        _unique_location_id(key)
+        for key, location_data in data.items()
+        if owners.get(str(location_data.get("station_id"))) != key
+    }
+    if not extra:
+        return
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        unique_id = entity.unique_id or ""
+        for suffix in STATION_SUFFIXES:
+            head, found, _ = unique_id.partition(suffix)
+            if found and head.startswith("rnmca_") and head[len("rnmca_"):] in extra:
+                registry.async_remove(entity.entity_id)
+                break
+    devices = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
+        if any(domain == DOMAIN and ident.startswith("station_") and ident[len("station_"):] in extra
+               for domain, ident in device.identifiers):
+            devices.async_remove_device(device.id)
+
+
+STATION_UNRECORDED = frozenset({
+    "latitude", "longitude", "distance_km", "station_id", "network_id", "station_code",
+    "station_area_type", "station_emission_source_type", "general_quality_index_id",
+    "monitored_point", "monitored_point_latitude", "monitored_point_longitude", "attribution",
+    "measurement_id", "measurement_name", "measurement_description", "measurement_value_type",
+    "measurement_value_subtype", "interval_between_values", "measurement", "parameter",
+    "measurement_unit", "specific_quality_index_id", "measurement_time", "valid", "qaqc_state",
+    "qaqc_status", "quality_index_code", "quality_index_name", "quality_index_valid",
+    "specific_index_name", "specific_index_used_value", "value_source", "weather",
+})
 
 
 class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
     """Representation of a station's general air quality index."""
+
+    _unrecorded_attributes = STATION_UNRECORDED
 
     def __init__(self, coordinator, location_id, config_data):
         """Initialize the general index sensor."""
@@ -406,7 +465,6 @@ class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
         self._attr_icon = "mdi:air-filter"
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_entity_registry_enabled_default = False
 
     @property
     def device_info(self):
@@ -461,6 +519,8 @@ class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
 class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
     """Representation of a specific pollutant or weather sensor."""
 
+    _unrecorded_attributes = STATION_UNRECORDED
+
     def __init__(self, coordinator, location_id, specific_id, config_data):
         """Initialize the specific sensor."""
         super().__init__(coordinator)
@@ -488,8 +548,6 @@ class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
         self._attr_device_class = meta["class"]
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_suggested_display_precision = MEASUREMENT_DISPLAY_PRECISION
-        self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_entity_registry_enabled_default = False
 
     @property
     def device_info(self):
@@ -543,6 +601,8 @@ class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
 class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
     """Representation of a simplified API measurement value sensor."""
 
+    _unrecorded_attributes = STATION_UNRECORDED
+
     def __init__(self, coordinator, location_id, measurement, config_data):
         """Initialize the measurement sensor."""
         super().__init__(coordinator)
@@ -568,8 +628,9 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
         self._attr_device_class = _measurement_device_class(parameter_name)
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_suggested_display_precision = MEASUREMENT_DISPLAY_PRECISION
-        self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_entity_registry_enabled_default = False
+        if is_moving_average(measurement):
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+            self._attr_entity_registry_enabled_default = False
 
     @property
     def device_info(self):
@@ -639,6 +700,8 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
 class CalitateAerWeatherSummarySensor(CoordinatorEntity, SensorEntity):
     """Representation of combined station weather data for automations."""
 
+    _unrecorded_attributes = STATION_UNRECORDED
+
     def __init__(self, coordinator, location_id, config_data):
         """Initialize the weather summary sensor."""
         super().__init__(coordinator)
@@ -655,7 +718,6 @@ class CalitateAerWeatherSummarySensor(CoordinatorEntity, SensorEntity):
         self._attr_unique_id = f"rnmca_{unique_location_id}_weather_summary"
         self._attr_icon = "mdi:weather-windy"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_entity_registry_enabled_default = False
 
     @property
     def device_info(self):
@@ -1126,6 +1188,11 @@ def _measurement_matcher(measurement):
         return all(not want or want == have for want, have in zip(expected[1:], actual[1:]))
 
     return matches
+
+
+def is_moving_average(measurement) -> bool:
+    """True for moving-average series, which repeat the hourly values."""
+    return "mobil" in _normalized_text(measurement.get("name"))
 
 
 def _series_display_name(measurement, config_data):
