@@ -105,9 +105,10 @@ action:
   - service: !input notify_service
     data:
       title: >-
-        {{ 'RNMCA' }} {{ data.severity | default('', true) | upper if data.event != 'all_clear' else '' }}
+        {{ 'CalitateAer' }} {{ data.severity | default('', true) | upper if data.event != 'all_clear' else '' }}
       message: >-
         {{ data.message }}{% if data.advice and data.event != 'all_clear' %} {{ data.advice }}{% endif %}
+        (Estimate from RNMCA data: free via the RNMCA API, informative, unofficial.)
       data:
         tag: "calitateaer_{{ data.monitored_point }}_{{ data.group }}"
         group: calitateaer

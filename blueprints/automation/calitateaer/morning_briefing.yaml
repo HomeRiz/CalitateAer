@@ -58,12 +58,14 @@ action:
     value_template: "{{ always_send or (lines | length > 0) }}"
   - service: !input notify_service
     data:
-      title: RNMCA
+      title: CalitateAer
       message: >-
         {% if lines | length == 0 %}No warnings near you today.{% else %}{{ lines | join('\n') }}{% endif %}
         {% if farther | length > 0 %}
 
         Farther away: {{ farther | join('; ') }}{% endif %}
+
+        Estimates from RNMCA data: free via the RNMCA API, informative, unofficial.
       data:
         tag: calitateaer_briefing
         group: calitateaer
