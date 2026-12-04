@@ -1,12 +1,14 @@
 # CalitateAer - RNMCA Air Quality for Home Assistant
 
-<img width="100" alt="CalitateAer Logo" src="https://raw.githubusercontent.com/HomeRiz/CalitateAer/refs/heads/main/custom_components/calitateaer/brand/icon.png" />
+<img width="100" alt="CalitateAer integration icon" src="https://raw.githubusercontent.com/HomeRiz/CalitateAer/refs/heads/main/custom_components/calitateaer/brand/icon.png" />
 
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 A Home Assistant custom integration for the Romanian National Air Quality Monitoring Network (RNMCA), built on the public [calitateaer.ro](https://www.calitateaer.ro) API.
 
+> **Not affiliated with RNMCA:** this is an independent community project. It is not made, endorsed or supported by RNMCA, the Ministry of Environment, Waters and Forests or ANPM. The icon is the project's own.
+>
 > **Disclaimer:** CalitateAer is a community project for everyday monitoring. It is not an official, safety-critical or emergency alert system. Warnings and arrival estimates are heuristics. Always rely on official sources for decisions that affect health or safety.
 
 ---
