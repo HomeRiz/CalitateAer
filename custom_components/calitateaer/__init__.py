@@ -28,6 +28,9 @@ from .const import (
     CONF_POIS,
     CONF_RADIUS,
     RADIUS_ALL,
+    CONF_LANGUAGE,
+    DEFAULT_LANGUAGE,
+    attribution,
     CONF_USERNAME,
     DEFAULT_NATIONAL_MAP,
     DEFAULT_RECENT_INTERVAL_CODE,
@@ -188,6 +191,7 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         """Initialize."""
         self.hass = hass
         self.entry = entry
+        self.language = entry.options.get(CONF_LANGUAGE, entry.data.get(CONF_LANGUAGE, DEFAULT_LANGUAGE))
         self.username = entry.data[CONF_USERNAME]
         self.password = entry.data[CONF_PASSWORD]
 
@@ -491,7 +495,9 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
             locations_data = await self._fetch_nearby_networks(session, auth, filtered_data)
 
         self.last_locations_data = locations_data
-        self.national_payload = build_national_payload(self.all_locations, locations_data)
+        self.national_payload = build_national_payload(
+            self.all_locations, locations_data, attribution(self.language)
+        )
         _LOGGER.debug(
             "National map payload: %s/%s stations have data",
             self.national_payload.get("with_data_count"),

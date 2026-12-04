@@ -12,6 +12,22 @@ CONF_LATITUDE = "latitude"
 CONF_LONGITUDE = "longitude"
 CONF_ADDRESS = "address"
 CONF_POIS = "points_of_interest"
+
+# Wording required by the RNMCA API terms (section V): source, obtained free of
+# charge through the API, informative and unofficial.
+ATTRIBUTION = {
+    "ro": "Sursa datelor: RNMCA (calitateaer.ro). Date obținute gratuit prin API-ul RNMCA, cu caracter informativ, neoficial.",
+    "en": "Data source: RNMCA (calitateaer.ro). Obtained free of charge through the RNMCA API. Informative, unofficial data.",
+    "fr": "Source des données : RNMCA (calitateaer.ro). Obtenues gratuitement via l'API RNMCA. Données informatives, non officielles.",
+    "es": "Fuente de los datos: RNMCA (calitateaer.ro). Obtenidos gratuitamente mediante la API de RNMCA. Datos informativos, no oficiales.",
+    "it": "Fonte dei dati: RNMCA (calitateaer.ro). Ottenuti gratuitamente tramite l'API RNMCA. Dati informativi, non ufficiali.",
+    "de": "Datenquelle: RNMCA (calitateaer.ro). Kostenlos über die RNMCA-API bezogen. Informative, nicht amtliche Daten.",
+}
+
+
+def attribution(language: str) -> str:
+    """The RNMCA attribution in the given language, English as fallback."""
+    return ATTRIBUTION.get(language, ATTRIBUTION["en"])
 CONF_ZONES = "zones"
 CONF_POI_NAME = "poi_name"
 CONF_POI_COUNTY = "poi_county"

@@ -34,7 +34,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, DEFAULT_LANGUAGE, DOMAIN
+from .const import ATTRIBUTION, CONF_LANGUAGE, CONF_LATITUDE, CONF_LONGITUDE, DEFAULT_LANGUAGE, DOMAIN
 from .engine.context import SEVERITY_RANK
 from .engine.thresholds import AIR
 from .warning_sensors import build_warning_sensors, compact, overall_state
@@ -86,14 +86,7 @@ SENSOR_LABELS = {
         "it": "Posizione configurata",
         "de": "Konfigurierter Standort",
     },
-    "attribution": {
-        "ro": "Date informative si gratuite furnizate de RNMCA (calitateaer.ro)",
-        "en": "Informational free data provided by RNMCA (calitateaer.ro)",
-        "fr": "Donnees informatives gratuites fournies par RNMCA (calitateaer.ro)",
-        "es": "Datos informativos gratuitos proporcionados por RNMCA (calitateaer.ro)",
-        "it": "Dati informativi gratuiti forniti da RNMCA (calitateaer.ro)",
-        "de": "Kostenlose Informationsdaten von RNMCA (calitateaer.ro)",
-    },
+    "attribution": ATTRIBUTION,
     "early_warning": {
         "ro": "Avertizare timpurie",
         "en": "Early Warning",

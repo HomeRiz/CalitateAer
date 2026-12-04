@@ -7,7 +7,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import UnitOfTime
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_LATITUDE, CONF_LONGITUDE
+from .const import CONF_LATITUDE, CONF_LONGITUDE, attribution
 from .engine.context import SEVERITY_RANK
 
 CATEGORIES = {
@@ -78,6 +78,7 @@ class _WarningBase(CoordinatorEntity, SensorEntity):
         self._prefix = unique_prefix
         self._poi_name = poi_name
         self.language = "ro" if language == "ro" else "en"
+        self._attr_attribution = attribution(language)
 
     @property
     def device_info(self):

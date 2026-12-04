@@ -25,6 +25,9 @@ const STRINGS = {
     na: "n/a",
     farther: "Farther away",
     dataDelayed: "data delayed",
+    source: "Data source: RNMCA (calitateaer.ro). Obtained free of charge through the RNMCA API. Informative, unofficial data.",
+    measured: "Measured",
+    ownAnalysis: "Warnings, estimates and arrival times are this integration's own analysis of RNMCA data, not RNMCA warnings.",
     entityNotFound: "Entity not found",
     waiting: "Waiting for Home Assistant",
     setWarningEntity: "Set warning_entity in the card configuration.",
@@ -54,6 +57,9 @@ const STRINGS = {
     na: "n/d",
     farther: "Mai departe",
     dataDelayed: "date întârziate",
+    source: "Sursa datelor: RNMCA (calitateaer.ro). Date obținute gratuit prin API-ul RNMCA, cu caracter informativ, neoficial.",
+    measured: "Măsurat",
+    ownAnalysis: "Avertizările, estimările și orele de sosire sunt analiza proprie a acestei integrări pe baza datelor RNMCA, nu avertizări RNMCA.",
     entityNotFound: "Entitate negăsită",
     waiting: "Se așteaptă Home Assistant",
     setWarningEntity: "Setați warning_entity în configurarea cardului.",
@@ -90,6 +96,7 @@ select { font: inherit; font-size: 0.85em; color: var(--primary-text-color); bac
 .map-wrap { padding: 8px 16px; }
 .map { width: 100%; height: auto; display: block; aspect-ratio: 1 / 1; border-radius: 8px; }
 .legend { font-size: 0.8em; color: var(--secondary-text-color); padding: 6px 16px; }
+.source { font-size: 0.72em; color: var(--secondary-text-color); padding: 8px 16px 12px; line-height: 1.4; }
 .adv { color: var(--secondary-text-color); font-size: 0.9em; margin-top: 2px; }
 .adv.top { padding: 4px 16px 0; }
 .tag { font-size: 0.75em; text-transform: uppercase; letter-spacing: 0.03em; color: var(--secondary-text-color); margin-right: 4px; }
@@ -443,6 +450,13 @@ function chips(layers, pollutants, pollutant, t) {
   return `<div class="chips">${buttons}${select}</div>`;
 }
 
+function footer(attrs, t) {
+  const source = typeof attrs?.attribution === "string" && attrs.attribution ? attrs.attribution : t.source;
+  const when = attrs?.updated ? new Date(attrs.updated) : null;
+  const time = when && !isNaN(when) ? `${esc(t.measured)}: ${esc(when.toLocaleString())}. ` : "";
+  return `<div class="source">${time}${esc(source)}<br>${esc(t.ownAnalysis)}</div>`;
+}
+
 function legend(layers, pollutant, limits, units, stations, t) {
   const parts = [];
   if (layers.has("wind")) parts.push(t.legendWind);
@@ -601,6 +615,7 @@ class CalitateAerWarningMap extends HTMLElement {
     }
     if (distant.length) html += farther(distant, t);
     if (cfg.log_entity) html += logSection(hass.states?.[cfg.log_entity], cfg.log_entity, t);
+    html += footer(stationState?.attributes, t);
     return html;
   }
 }
