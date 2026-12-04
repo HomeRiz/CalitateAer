@@ -137,7 +137,7 @@ A single **National stations** sensor also reports how many RNMCA stations curre
 
 Versions before 1.6.0 created station sensors disabled. Updating to 1.6.0 turns on the ones the integration disabled; sensors you disabled yourself stay off. A large radius means many sensors: 250 km around Bucharest is about 120 stations and 1,900 sensors, so pick the radius you actually need.
 
-Sensors are created only for parameters that a station actually reports, and a station's general index only once the station publishes one. A station sensor that has no data is hidden and comes back by itself when data returns; sensors you hid yourself stay hidden. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. Area estimates follow the same rule.
+Sensors are created only for parameters that a station actually reports, and a station's general index only once the station publishes one. A station sensor without data is hidden at once and disabled after 6 hourly polls in a row without data; it is enabled and shown again on the first poll that has data. Sensors you hid or disabled yourself are left alone. Each enable or disable makes Home Assistant reload the integration once, using the last answer, so no extra API call is made. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. Area estimates follow the same rule.
 
 ### Air Quality Index
 

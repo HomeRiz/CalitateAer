@@ -382,9 +382,68 @@ async def async_setup_entry(
         if sensors:
             async_add_entities(sensors)
 
+    def update_station_entities():
+        discover_entities()
+        if coordinator.last_update_success and coordinator.data:
+            sync_enabled_stations(
+                hass, entry, station_data_presence(coordinator.data), getattr(coordinator, "fetch_time", 0)
+            )
+
     discover_entities()
     remove_duplicate_stations(hass, entry, coordinator.data or {})
-    entry.async_on_unload(coordinator.async_add_listener(discover_entities))
+    entry.async_on_unload(coordinator.async_add_listener(update_station_entities))
+
+
+MISSING_POLLS_BEFORE_DISABLE = 6
+
+
+def station_data_presence(data: dict) -> dict:
+    """Whether each station sensor has a value in this poll, keyed by unique id."""
+    owners = station_owners(data)
+    presence = {}
+    for key, location_data in data.items():
+        if owners.get(str(location_data.get("station_id"))) != key:
+            continue
+        live_data = location_data.get("live_data", {})
+        config_data = location_data.get("config", {})
+        prefix = f"rnmca_{_unique_location_id(key)}"
+        presence[f"{prefix}_general_index"] = _general_index_code(live_data) is not None
+        for measurement in _measurement_configs(config_data):
+            if measurement.get("id") is None or is_moving_average(measurement):
+                continue
+            reading, _ = _latest_reading(live_data, _measurement_matcher(measurement))
+            presence[f"{prefix}_measurement_{measurement['id']}"] = reading is not None
+    return presence
+
+
+def sync_enabled_stations(hass, entry, presence: dict, fetch_time: int) -> None:
+    """Disable station sensors that stay without data and enable them when data returns.
+
+    A sensor is disabled only after six polls in a row without data, so a parameter
+    that skips an hour is not switched off; it is enabled again on the first poll with
+    data. Sensors the user disabled are left alone. Each change makes Home Assistant
+    reload the entry once; the reload reuses the last answer and calls no API.
+    """
+    state = hass.data.setdefault(f"{DOMAIN}_missing", {}).setdefault(entry.entry_id, {"poll": None, "count": {}})
+    new_poll = fetch_time != state["poll"]
+    state["poll"] = fetch_time
+    missing = state["count"]
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        has_value = presence.get(entity.unique_id)
+        if has_value is None:
+            continue
+        if has_value:
+            missing.pop(entity.unique_id, None)
+            if entity.disabled_by is er.RegistryEntryDisabler.INTEGRATION and "mobil" not in (
+                entity.original_name or ""
+            ).lower():
+                registry.async_update_entity(entity.entity_id, disabled_by=None)
+            continue
+        if new_poll:
+            missing[entity.unique_id] = missing.get(entity.unique_id, 0) + 1
+        if entity.disabled_by is None and missing[entity.unique_id] >= MISSING_POLLS_BEFORE_DISABLE:
+            registry.async_update_entity(entity.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION)
 
 
 def station_owners(data: dict) -> dict:

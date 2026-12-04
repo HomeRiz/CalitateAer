@@ -249,6 +249,7 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
         self._config_loaded = False
         self.warnings = None
         self.last_locations_data = []
+        self.fetch_time = 0
         self._cache_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.last_fetch")
         self._cache = None
 
@@ -468,7 +469,10 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                                 session, auth, filtered_data
                             )
                     if cache is None:
+                        self.fetch_time = int(time.time())
                         self._save_cache()
+                    else:
+                        self.fetch_time = int(cache.get("time", 0))
         except ConfigEntryAuthFailed:
             raise
         except aiohttp.ClientResponseError as err:
