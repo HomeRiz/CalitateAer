@@ -17,7 +17,7 @@ from homeassistant.const import (
     UnitOfSpeed,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 
 try:
     from homeassistant.const import UnitOfDensity
@@ -346,7 +346,10 @@ async def async_setup_entry(
             config_data = location_data.get("config", {})
 
             general_key = (location_id, "general")
-            if general_key not in known_entities:
+            general_id = f"rnmca_{_unique_location_id(location_id)}_general_index"
+            if general_key not in known_entities and (
+                _general_index_code(live_data) is not None or registered(general_id)
+            ):
                 known_entities.add(general_key)
                 sensors.append(CalitateAerGeneralIndexSensor(coordinator, location_id, config_data))
 
@@ -443,7 +446,37 @@ STATION_UNRECORDED = frozenset({
 })
 
 
-class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
+class StationVisibility:
+    """Hide a station sensor while it has no data and show it again when data returns.
+
+    Only the integration's own hiding is changed; a sensor the user hid stays hidden.
+    Hiding, unlike disabling, does not reload the integration.
+    """
+
+    @callback
+    def _sync_visibility(self) -> None:
+        entry = self.registry_entry
+        if entry is None or self.hass is None:
+            return
+        has_value = self.coordinator.last_update_success and self.native_value is not None
+        if has_value and entry.hidden_by is er.RegistryEntryHider.INTEGRATION:
+            er.async_get(self.hass).async_update_entity(self.entity_id, hidden_by=None)
+        elif not has_value and entry.hidden_by is None and self.coordinator.last_update_success:
+            er.async_get(self.hass).async_update_entity(
+                self.entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION
+            )
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._sync_visibility()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._sync_visibility()
+        super()._handle_coordinator_update()
+
+
+class CalitateAerGeneralIndexSensor(StationVisibility, CoordinatorEntity, SensorEntity):
     """Representation of a station's general air quality index."""
 
     _unrecorded_attributes = STATION_UNRECORDED
@@ -479,17 +512,7 @@ class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
     @property
     def native_value(self):
         """Extract the general index code."""
-        try:
-            location_data = self.coordinator.data.get(self.location_id, {}).get("live_data", {})
-            latest_group = _latest_timestamp_group(location_data)
-            if latest_group:
-                return (latest_group.get("hourlyGeneralIndex") or {}).get("code")
-            general_values = location_data.get("generalIndexHourlyValues", [])
-            if general_values:
-                return _index_code(general_values[0])
-        except (KeyError, IndexError):
-            pass
-        return None
+        return _general_index_code(self.coordinator.data.get(self.location_id, {}).get("live_data", {}))
 
     @property
     def extra_state_attributes(self):
@@ -516,7 +539,7 @@ class CalitateAerGeneralIndexSensor(CoordinatorEntity, SensorEntity):
         return attributes
 
 
-class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
+class CalitateAerPollutantSensor(StationVisibility, CoordinatorEntity, SensorEntity):
     """Representation of a specific pollutant or weather sensor."""
 
     _unrecorded_attributes = STATION_UNRECORDED
@@ -598,7 +621,7 @@ class CalitateAerPollutantSensor(CoordinatorEntity, SensorEntity):
         return _specific_wrappers(location_data)
 
 
-class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
+class CalitateAerMeasurementSensor(StationVisibility, CoordinatorEntity, SensorEntity):
     """Representation of a simplified API measurement value sensor."""
 
     _unrecorded_attributes = STATION_UNRECORDED
@@ -697,7 +720,7 @@ class CalitateAerMeasurementSensor(CoordinatorEntity, SensorEntity):
         return _latest_reading(live_data, _measurement_matcher(self.measurement))
 
 
-class CalitateAerWeatherSummarySensor(CoordinatorEntity, SensorEntity):
+class CalitateAerWeatherSummarySensor(StationVisibility, CoordinatorEntity, SensorEntity):
     """Representation of combined station weather data for automations."""
 
     _unrecorded_attributes = STATION_UNRECORDED
@@ -1188,6 +1211,20 @@ def _measurement_matcher(measurement):
         return all(not want or want == have for want, have in zip(expected[1:], actual[1:]))
 
     return matches
+
+
+def _general_index_code(location_data):
+    """The station's newest general index code, or None."""
+    try:
+        latest_group = _latest_timestamp_group(location_data or {})
+        if latest_group:
+            return (latest_group.get("hourlyGeneralIndex") or {}).get("code")
+        general_values = (location_data or {}).get("generalIndexHourlyValues", [])
+        if general_values:
+            return _index_code(general_values[0])
+    except (KeyError, IndexError, AttributeError):
+        pass
+    return None
 
 
 def is_moving_average(measurement) -> bool:

@@ -10,6 +10,9 @@
           "language": "Langue d'affichage",
           "radius": "Rayon de recherche (km)",
           "location_method": "Methode de localisation"
+        },
+        "data_description": {
+          "radius": "Pull to the end (251) for every station in Romania."
         }
       },
       "address": {
@@ -72,7 +75,8 @@
         "data_description": {
           "radiation_entities": "Pick Geiger counter or radiation sensors already in Home Assistant. They feed the radiation warning.",
           "alert_radius": "Warnings closer than this count as in your area. Farther ones only alert when they are heading your way.",
-          "zones": "Each zone becomes a monitored point. Stations shared by several points get one set of sensors."
+          "zones": "Each zone becomes a monitored point. Stations shared by several points get one set of sensors.",
+          "radius": "Pull to the end (251) for every station in Romania."
         }
       }
     }

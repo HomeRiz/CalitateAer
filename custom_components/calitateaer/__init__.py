@@ -27,6 +27,7 @@ from .const import (
     CONF_PASSWORD,
     CONF_POIS,
     CONF_RADIUS,
+    RADIUS_ALL,
     CONF_USERNAME,
     DEFAULT_NATIONAL_MAP,
     DEFAULT_RECENT_INTERVAL_CODE,
@@ -185,12 +186,15 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize."""
+        self.hass = hass
         self.entry = entry
         self.username = entry.data[CONF_USERNAME]
         self.password = entry.data[CONF_PASSWORD]
 
         # Pull radius from options (Configure button) or initial data
         self.radius = entry.options.get(CONF_RADIUS, entry.data.get(CONF_RADIUS, 100))
+        if self.radius >= RADIUS_ALL:
+            self.radius = 10_000
         # National map mode: when on, one root-network call per poll exposes
         # every RNMCA station nationwide (see _update_national).
         self.national_map = entry.options.get(

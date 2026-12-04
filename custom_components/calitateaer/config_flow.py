@@ -19,13 +19,32 @@ try:
 except ImportError:
     EntitySelector = None
 
+try:
+    from homeassistant.helpers.selector import (
+        NumberSelector, NumberSelectorConfig, NumberSelectorMode,
+    )
+except ImportError:
+    NumberSelector = None
+
+
+def _radius_field(maximum):
+    """A 1 km to maximum slider, or a plain number on old Home Assistant versions."""
+    if NumberSelector is None:
+        return vol.All(vol.Coerce(int), vol.Range(min=1, max=maximum))
+    return vol.All(
+        NumberSelector(NumberSelectorConfig(
+            min=1, max=maximum, step=1, mode=NumberSelectorMode.SLIDER, unit_of_measurement="km"
+        )),
+        vol.Coerce(int),
+    )
+
 from .const import (
     DOMAIN, API_BASE_URL, CONF_USERNAME, CONF_PASSWORD, CONF_RADIUS, DEFAULT_RADIUS,
     CONF_LANGUAGE, DEFAULT_LANGUAGE, LANGUAGES,
     CONF_LOCATION_METHOD, CONF_LATITUDE, CONF_LONGITUDE, CONF_ADDRESS,
     CONF_POIS, CONF_ZONES, CONF_POI_NAME, CONF_POI_COUNTY, CONF_POI_LOCALITY, CONF_POI_LOCATION,
     CONF_ADD_MORE, CONF_NATIONAL_MAP, DEFAULT_NATIONAL_MAP, CONF_RADIATION_ENTITIES, CONF_ALERT_RADIUS, DEFAULT_ALERT_RADIUS,
-    METHOD_HA, METHOD_ADDRESS, METHOD_MANUAL, MAX_RADIUS, POI_DONE, ROMANIA_COUNTIES
+    METHOD_HA, METHOD_ADDRESS, METHOD_MANUAL, MAX_RADIUS, RADIUS_ALL, POI_DONE, ROMANIA_COUNTIES
 )
 
 from .zones import configured_zones, sync_zone_pois
@@ -158,9 +177,7 @@ class CalitateAerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         schema = vol.Schema({
             vol.Required(CONF_USERNAME): str,
             vol.Required(CONF_PASSWORD): str,
-            vol.Optional(CONF_RADIUS, default=DEFAULT_RADIUS): vol.All(
-                cv.positive_int, vol.Range(min=1, max=MAX_RADIUS)
-            ),
+            vol.Optional(CONF_RADIUS, default=DEFAULT_RADIUS): _radius_field(RADIUS_ALL),
             vol.Required(CONF_LANGUAGE, default=DEFAULT_LANGUAGE): vol.In(LANGUAGES),
             vol.Required(CONF_LOCATION_METHOD, default=METHOD_HA): vol.In({
                 METHOD_HA: "Use Home Assistant Map",
@@ -335,14 +352,10 @@ class CalitateAerOptionsFlowHandler(config_entries.OptionsFlow):
         current_alert_radius = self.config_entry.options.get(CONF_ALERT_RADIUS, DEFAULT_ALERT_RADIUS)
 
         fields = {
-            vol.Optional(CONF_RADIUS, default=current_radius): vol.All(
-                cv.positive_int, vol.Range(min=1, max=MAX_RADIUS)
-            ),
+            vol.Optional(CONF_RADIUS, default=current_radius): _radius_field(RADIUS_ALL),
             vol.Required(CONF_LANGUAGE, default=current_language): vol.In(LANGUAGES),
             vol.Required(CONF_NATIONAL_MAP, default=current_national): bool,
-            vol.Optional(CONF_ALERT_RADIUS, default=current_alert_radius): vol.All(
-                cv.positive_int, vol.Range(min=1, max=MAX_RADIUS)
-            ),
+            vol.Optional(CONF_ALERT_RADIUS, default=current_alert_radius): _radius_field(MAX_RADIUS),
         }
         if EntitySelector is not None:
             fields[vol.Optional(CONF_RADIATION_ENTITIES, default=current_radiation)] = EntitySelector(

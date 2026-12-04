@@ -94,7 +94,7 @@ Credentials are personal and non-transferable. See [TERMS_AND_CONDITIONS.md](TER
 3. Enter your RNMCA API **username** and **password**.
 4. Choose the **language** for entity names and labels.
 5. Pick how to set a location: Home Assistant map, address lookup or manual coordinates.
-6. Add one or more **points of interest** and set the monitoring **radius** (default 100 km).
+6. Add one or more **points of interest** and set the monitoring **radius** with the slider, from 1 to 250 km (default 100 km). Pull it to the end (251) for every station in Romania.
 
 Radius, language and points of interest can be changed later from the integration **Configure** menu.
 
@@ -135,7 +135,7 @@ A single **National stations** sensor also reports how many RNMCA stations curre
 
 Versions before 1.6.0 created station sensors disabled. Updating to 1.6.0 turns on the ones the integration disabled; sensors you disabled yourself stay off. A large radius means many sensors: 250 km around Bucharest is about 120 stations and 1,900 sensors, so pick the radius you actually need.
 
-Sensors are created only for parameters that a station actually reports. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. If a station stops reporting a parameter, its sensor shows **Unavailable** and comes back on its own when data returns. Area estimates follow the same rule.
+Sensors are created only for parameters that a station actually reports, and a station's general index only once the station publishes one. A station sensor that has no data is hidden and comes back by itself when data returns; sensors you hid yourself stay hidden. A parameter listed by a station but never measured (for example benzene at some stations) gets no entity. Area estimates follow the same rule.
 
 ### Air Quality Index
 

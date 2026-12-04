@@ -10,6 +10,9 @@
           "language": "Limba afisata",
           "radius": "Raza de scanare (km)",
           "location_method": "Metoda localizare"
+        },
+        "data_description": {
+          "radius": "Trage pana la capat (251) pentru toate statiile din Romania."
         }
       },
       "address": {
@@ -73,7 +76,8 @@
         "data_description": {
           "radiation_entities": "Alege contoare Geiger sau senzori de radiatie din Home Assistant. Ei alimenteaza avertizarea de radiatie.",
           "alert_radius": "Avertizarile mai apropiate de atat sunt considerate in zona ta. Cele mai departate alerteaza doar daca se indreapta spre tine.",
-          "zones": "Fiecare zona devine un punct monitorizat. Senzorii statiilor comune se creeaza o singura data."
+          "zones": "Fiecare zona devine un punct monitorizat. Senzorii statiilor comune se creeaza o singura data.",
+          "radius": "Trage pana la capat (251) pentru toate statiile din Romania."
         }
       }
     }

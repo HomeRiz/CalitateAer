@@ -25,6 +25,7 @@ METHOD_MANUAL = "manual"
 
 DEFAULT_RADIUS = 100  # Default to 100km for better coverage
 MAX_RADIUS = 250      # Allow the user to go up to 250km
+RADIUS_ALL = MAX_RADIUS + 1  # The last slider step: every station in Romania
 API_BASE_URL = "https://calitateaer.ro:8443/airquality"
 DEFAULT_RECENT_INTERVAL_CODE = "3h"
 DEFAULT_RECENT_POLL_HOURS = 1
