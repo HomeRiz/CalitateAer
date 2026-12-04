@@ -455,12 +455,20 @@ The blueprints may change as the integration evolves.
 
 ## Legal and Data Notes
 
-- Data comes from RNMCA through `calitateaer.ro` and is **informational and unofficial** in this integration.
-- The official version of any data is available only from the provider (MMAP).
-- Warnings and ETAs are **estimates**, not official emergency alerts. For weather and flood warnings follow ANM (meteoromania.ro) and RO-ALERT; for radiation, CNCAN.
-- Keep your API credentials private.
-- Respect the API rate limits. Exceeding them can lead to temporary or permanent suspension.
-- This project is not affiliated with, endorsed by or connected to MMAP or RNMCA.
+The integration follows the [RNMCA API terms](TERMS_AND_CONDITIONS.md) (original in Romanian: [Termeni și condiții de utilizare RNMCA API](https://www.calitateaer.ro/export/sites/default/.galleries/Legislation/Termeni-si-conditii.pdf_2063068895.pdf)):
+
+- **Source:** the data comes from RNMCA (calitateaer.ro). It is obtained free of charge through the RNMCA API and is **informative and unofficial**. The official version of any data is available only from the provider, the Ministry of Environment, Waters and Forests (MMAP). Every sensor states this in its `attribution` attribute, and the warning map card shows it under the map.
+- **Measurement time:** every station sensor has a `measurement_time` attribute with the exact time of the reading; the map card shows the time of the newest data.
+- **Values as published:** station sensors show the value RNMCA publishes, rounded only for display.
+- **Processing done by this integration**, not by RNMCA:
+  - *Area estimates* combine nearby stations, weighting each by the inverse of its distance.
+  - *Warnings, direction and arrival times* come from this integration's own checks of the readings against the limits listed under *Early-warning system*, from detection times across stations, and from wind. They are estimates, not RNMCA warnings and not official alerts.
+  - CO is compared in mg/m³ and other gases in µg/m³; readings in other units are converted for these checks only.
+- **Scale:** the RNMCA 1 to 6 air quality index is explained under *Air Quality Index*; warning limits are listed under *What it watches*, with each source in `engine/thresholds.py`.
+- **Official warnings:** for weather and floods follow ANM (meteoromania.ro) and RO-ALERT; for radiation, CNCAN.
+- **Your account:** the API terms do not allow sharing credentials. Every user requests their own account and enters it in the integration; keep it private.
+- **Rate limits:** the integration polls once an hour, matching how often RNMCA publishes data. Exceeding the limits of your account can lead to temporary or permanent suspension.
+- **Name and icon:** this project is not affiliated with, endorsed by or connected to MMAP, ANPM or RNMCA. The terms license the data only, not the RNMCA name or emblem, so the project uses its own icon and names RNMCA only as the data source.
 
 ---
 

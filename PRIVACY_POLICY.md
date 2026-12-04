@@ -1,6 +1,6 @@
-# Privacy Policy — calitateaer.ro
+# Privacy Policy - calitateaer.ro
 
-**Issued by:** Ministerul Mediului, Apelor și Pădurilor (MMAP) — Ministry of Environment, Waters and Forests of Romania  
+**Issued by:** Ministerul Mediului, Apelor și Pădurilor (MMAP) - Ministry of Environment, Waters and Forests of Romania  
 **Applies to:** [calitateaer.ro](https://www.calitateaer.ro) and the associated API web service  
 **Original document (Romanian):** [Politica de Confidențialitate (PDF)](https://www.calitateaer.ro/export/sites/default/.galleries/Legislation/Politica-de-Confidentialitate.pdf_2063068895.pdf)
 
@@ -16,7 +16,7 @@
 | **Member** | A natural person who has or obtains access to Content through any communication means, or under a use agreement with MMAP, and who requires the creation and use of an account |
 | **Personal Data** | Any information relating to an identified or identifiable natural person (name, email address, phone number, online identifier, location data, etc.) |
 | **Data Controller** | The natural or legal person, public authority, agency, or other body that, alone or jointly with others, determines the purposes and means of processing personal data |
-| **Consent** | A freely given, specific, informed, and unambiguous indication of the data subject's wishes — by a statement or a clear affirmative action — that they accept processing of their personal data |
+| **Consent** | A freely given, specific, informed, and unambiguous indication of the data subject's wishes - by a statement or a clear affirmative action - that they accept processing of their personal data |
 | **Processing** | Any operation on personal data (with or without automated means): collection, recording, organisation, structuring, storage, adaptation, modification, retrieval, consultation, use, disclosure, dissemination, alignment, combination, restriction, erasure, or destruction |
 
 ---
@@ -41,11 +41,11 @@ MMAP processes data in compliance with:
 
 - **EU Regulation 2016/679 (GDPR)**
 - **Directive 2016/680/EC**
-- **HG no. 43/2020** — organisation of MMAP
-- **Law no. 190/2018** — implementing measures for GDPR in Romania
-- **Law no. 506/2004** — processing of personal data and privacy in electronic communications
-- **Law no. 544/2001** — freedom of access to public-interest information
-- **Government Ordinance no. 27/2002** — regulation of petition handling
+- **HG no. 43/2020** - organisation of MMAP
+- **Law no. 190/2018** - implementing measures for GDPR in Romania
+- **Law no. 506/2004** - processing of personal data and privacy in electronic communications
+- **Law no. 544/2001** - freedom of access to public-interest information
+- **Government Ordinance no. 27/2002** - regulation of petition handling
 
 ---
 
@@ -114,11 +114,11 @@ You may **withdraw your consent** at any time by sending a written request by em
 MMAP applies the six GDPR principles for processing personal data:
 
 1. **Lawfulness, fairness, and transparency**
-2. **Purpose limitation** — data is collected only for specified, explicit, and legitimate purposes
-3. **Data minimisation** — only data adequate and relevant to the stated purpose is processed
-4. **Accuracy** — data is kept accurate and up to date
-5. **Storage limitation** — data is kept no longer than necessary for the stated purpose
-6. **Integrity and confidentiality** — data is secured against unauthorised access and accidental loss
+2. **Purpose limitation** - data is collected only for specified, explicit, and legitimate purposes
+3. **Data minimisation** - only data adequate and relevant to the stated purpose is processed
+4. **Accuracy** - data is kept accurate and up to date
+5. **Storage limitation** - data is kept no longer than necessary for the stated purpose
+6. **Integrity and confidentiality** - data is secured against unauthorised access and accidental loss
 
 By submitting personal data, members declare and unconditionally accept that their data may be stored and archived in the MMAP database and used for the purposes stated above, in accordance with applicable data protection law.
 
@@ -133,7 +133,7 @@ Cookies are IT data (including text files) stored on the user's device for the p
 Cookies are used to adapt web page content to user preferences, optimise web pages, and prepare anonymous aggregate statistics that help improve the structure and content of the site, without personally identifying the user.
 
 **Types of cookies used:**  
-Session cookies — temporary files that remain on the user's device until the session ends or the application is closed.
+Session cookies - temporary files that remain on the user's device until the session ends or the application is closed.
 
 **Do cookies contain personal data?**  
 Personal data collected through cookies is only collected to facilitate certain functionalities. The data is encrypted in a way that makes unauthorised access impossible.
@@ -177,4 +177,4 @@ Users are responsible for understanding and complying with this policy when usin
 
 ---
 
-*Original Romanian document: [Politica de Confidențialitate — calitateaer.ro (PDF)](https://www.calitateaer.ro/export/sites/default/.galleries/Legislation/Politica-de-Confidentialitate.pdf_2063068895.pdf)*
+*Original Romanian document: [Politica de Confidențialitate - calitateaer.ro (PDF)](https://www.calitateaer.ro/export/sites/default/.galleries/Legislation/Politica-de-Confidentialitate.pdf_2063068895.pdf)*

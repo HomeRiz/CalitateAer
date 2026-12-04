@@ -1,4 +1,4 @@
-# API Documentation — CalitateAer Integration
+# API Documentation - CalitateAer Integration
 
 This document explains in detail how the CalitateAer Home Assistant integration communicates with the RNMCA (`calitateaer.ro`) API servers, what data it requests, how it processes responses, and how it combines values from multiple stations to produce the area estimates and early-warning sensors exposed in Home Assistant.
 
@@ -38,9 +38,9 @@ The API is documented using OpenAPI 3 (Swagger). It is divided into three module
 
 | Module | Purpose | Used by integration |
 |---|---|---|
-| **Simplified Data API** | Recent measurements and AQI in a human-readable, merged format — up to the last 7 days | **Yes — primary data source** |
-| **Main Measurement Data API** | Complete measurement data, historical records, versioned incremental updates, threshold metadata | No — potential future use |
-| **Air Quality Index API** | AQI data computed according to Romanian legislation, historical and recent | No — potential future use |
+| **Simplified Data API** | Recent measurements and AQI in a human-readable, merged format - up to the last 7 days | **Yes - primary data source** |
+| **Main Measurement Data API** | Complete measurement data, historical records, versioned incremental updates, threshold metadata | No - potential future use |
+| **Air Quality Index API** | AQI data computed according to Romanian legislation, historical and recent | No - potential future use |
 
 All three modules share the same authentication scheme, base URL, rate-limiting rules, and error codes.
 
@@ -99,15 +99,15 @@ Concurrent request limits also apply.
 
 ## 5. API Modules
 
-### 5.1 Simplified Data API — *Used by this integration*
+### 5.1 Simplified Data API - *Used by this integration*
 
 **Swagger UI:** [https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Simplified%20Data%20API](https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Simplified%20Data%20API)
 
-The Simplified Data API is designed for users who want current or recent data in a human-readable, combined format without needing to reconstruct the full RNMCA database model. It merges several layers of the data model — location, parameter, measurement, measurement value, and quality index — into a single, compact response per location.
+The Simplified Data API is designed for users who want current or recent data in a human-readable, combined format without needing to reconstruct the full RNMCA database model. It merges several layers of the data model - location, parameter, measurement, measurement value, and quality index - into a single, compact response per location.
 
 #### Why this module was chosen
 
-The Main Measurement Data API returns data optimized for database replication: IDs must be resolved against base configuration catalogues, nested objects are serialized by reference, and data is structured for bulk transfers rather than convenience. The Simplified API returns the same fundamental values but pre-joined into a flat, immediately usable shape — making it the right fit for a Home Assistant integration that needs friendly display names, units, and values without maintaining a local RNMCA database.
+The Main Measurement Data API returns data optimized for database replication: IDs must be resolved against base configuration catalogues, nested objects are serialized by reference, and data is structured for bulk transfers rather than convenience. The Simplified API returns the same fundamental values but pre-joined into a flat, immediately usable shape - making it the right fit for a Home Assistant integration that needs friendly display names, units, and values without maintaining a local RNMCA database.
 
 #### Endpoints used by the integration
 
@@ -115,7 +115,7 @@ The Main Measurement Data API returns data optimized for database replication: I
 
 ##### `GET /airquality/simplified/config/all`
 
-**Purpose:** Retrieve the full Simplified API configuration — networks, locations, measurement definitions, and quality index definitions.
+**Purpose:** Retrieve the full Simplified API configuration - networks, locations, measurement definitions, and quality index definitions.
 
 **Parameters:**
 
@@ -127,17 +127,17 @@ The Main Measurement Data API returns data optimized for database replication: I
 
 - A version number for the returned configuration
 - Language (ISO3 code)
-- `generalQualityIndexDefinitions` — the 1–6 AQI scale with `minIndicesCount` rules
-- `specificQualityIndexDefinitions` — per-parameter index definitions with intervals, index codes, and associated parameters
-- `networks` and `subnetworks` — hierarchical tree of RNMCA networks (typically organized by county)
-- `locations` — each with:
+- `generalQualityIndexDefinitions` - the 1–6 AQI scale with `minIndicesCount` rules
+- `specificQualityIndexDefinitions` - per-parameter index definitions with intervals, index codes, and associated parameters
+- `networks` and `subnetworks` - hierarchical tree of RNMCA networks (typically organized by county)
+- `locations` - each with:
   - `locationId`, `locationCode`
   - WGS84 latitude and longitude
   - Altitude
   - Area type (urban, suburban, rural, etc.)
   - Emission source type (traffic, industrial, background, etc.)
   - Associated `generalQualityIndexId`
-  - `measurementValueDefinitions` — the list of parameter/measurement combinations available at that station
+  - `measurementValueDefinitions` - the list of parameter/measurement combinations available at that station
 - Cached recent measurement values per location (each with type, subtype, interval, measurement name, parameter, unit, and specific quality index ID)
 
 The integration uses this endpoint at startup to:
@@ -174,7 +174,7 @@ The interval `1h` is **not** supported by the Simplified Data API. The integrati
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `networkId` | int64 | Yes | RNMCA network identifier (e.g., `25001`, `25022`). These are discovered from the configuration. Do NOT use `networkId=1` — it returns the entire national dataset for all locations. |
+| `networkId` | int64 | Yes | RNMCA network identifier (e.g., `25001`, `25022`). These are discovered from the configuration. Do NOT use `networkId=1` - it returns the entire national dataset for all locations. |
 | `intervalCode` | string | Yes | One of the supported interval codes (the integration uses `3h`). |
 
 **Returns (`Websaqsd_Response`):**
@@ -220,7 +220,7 @@ The interval `1h` is **not** supported by the Simplified Data API. The integrati
 | `qaqcState` | Validation state (e.g., Raw, Validated, Certified) |
 | `qaqcStatus` | Validation quality (e.g., Good, Bad, Uncertain) |
 | `hourlySpecificIndex` | Present only when this measurement has an associated specific AQI. Contains `indexCode` (1–6) and `indexName` |
-| `hourlyGeneralIndex` | The overall AQI for the location at this timestamp — the worst valid specific index among all configured parameters |
+| `hourlyGeneralIndex` | The overall AQI for the location at this timestamp - the worst valid specific index among all configured parameters |
 
 ---
 
@@ -237,11 +237,11 @@ The interval `1h` is **not** supported by the Simplified Data API. The integrati
 
 ---
 
-### 5.2 Main Measurement Data API — *Not currently used*
+### 5.2 Main Measurement Data API - *Not currently used*
 
 **Swagger UI:** [https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Main%20Measurement%20Data%20API](https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Main%20Measurement%20Data%20API)
 
-This module is designed for users who need the complete RNMCA dataset — full measurement history, threshold exceedance data, range flags, versioned incremental updates, and the ability to build a local replica of the database.
+This module is designed for users who need the complete RNMCA dataset - full measurement history, threshold exceedance data, range flags, versioned incremental updates, and the ability to build a local replica of the database.
 
 It is more complete but more complex: nested objects are returned by ID reference and must be inflated using the base configuration catalogue. Processing requires resolving parameters, units, statuses, and measurement ranges from separate lookup tables.
 
@@ -256,7 +256,7 @@ It is more complete but more complex: nested objects are returned by ID referenc
 | `GET` | `/main/measurements/recent/data/location?locationId=<n>&intervalCode=<c>` | Cached recent data for a specific location |
 | `GET` | `/main/measurements/recent/data/measurementValue?measurementValueId=<n>&intervalCode=<c>` | Cached recent data for a specific measurement value ID |
 | `POST` | `/main/measurements/arbitrary/data/measurementValues` | Historical data for arbitrary time intervals (max 1-year span per request, max 100 measurement value IDs per request) |
-| `POST` | `/main/measurements/versioned/data/measurementValues` | Incremental data updates since a specified version — used for database replication |
+| `POST` | `/main/measurements/versioned/data/measurementValues` | Incremental data updates since a specified version - used for database replication |
 
 #### Configuration model
 
@@ -280,14 +280,14 @@ The Main configuration is split into two parts:
 
 The versioned endpoint is designed for replicating the RNMCA database incrementally:
 1. First synchronization: use the arbitrary data endpoint for the full initial history
-2. Subsequent updates: use the versioned endpoint with the version number of the last received record — only records with newer versions are returned
+2. Subsequent updates: use the versioned endpoint with the version number of the last received record - only records with newer versions are returned
 3. Only measurement values marked `versioned=true` in the configuration can use the versioned endpoint
 
 > **Note:** Building a full local replica of RNMCA historical data is a heavier integration that may require a dedicated data pipeline. If you need historical access at database scale, contact MMAP through the API request form (see *Getting API Credentials* in [README.md](README.md)).
 
 ---
 
-### 5.3 Air Quality Index API — *Not currently used*
+### 5.3 Air Quality Index API - *Not currently used*
 
 **Swagger UI:** [https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Air%20Quality%20Index%20API](https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Air%20Quality%20Index%20API)
 
@@ -305,8 +305,8 @@ This module focuses specifically on air quality index data computed according to
 
 #### Data model
 
-- **Specific index:** tied to a measurement value — represents the AQI for one pollutant parameter at one location and hour. For example, SO2, O3, and NO2 indexes are computed from hourly averages; PM10 and PM2.5 indexes use a 24-hour moving average.
-- **General index:** tied to a location — represents the worst valid specific index across all configured parameters for the same hourly interval.
+- **Specific index:** tied to a measurement value - represents the AQI for one pollutant parameter at one location and hour. For example, SO2, O3, and NO2 indexes are computed from hourly averages; PM10 and PM2.5 indexes use a 24-hour moving average.
+- **General index:** tied to a location - represents the worst valid specific index across all configured parameters for the same hourly interval.
 
 AQI entity IDs in this module match the corresponding IDs in the Main Measurement Data API, so they can be cross-referenced if needed.
 
@@ -318,7 +318,7 @@ The Simplified Data API already embeds both specific and general index values in
 
 At startup and at each polling cycle the integration performs the following steps:
 
-### Step 1 — Configuration fetch
+### Step 1 - Configuration fetch
 
 ```
 GET /airquality/simplified/config/all?lastReceivedVersion=-1
@@ -332,7 +332,7 @@ The integration:
 3. Keeps all stations within the configured monitoring radius
 4. Stores station metadata: ID, network ID, name, coordinates, distance, and source point of interest
 
-### Step 2 — Data fetch per network
+### Step 2 - Data fetch per network
 
 For each unique network ID that contains at least one station within range:
 
@@ -346,7 +346,7 @@ The integration orders the timestamp groups by `dateTime` and, for each station 
 
 Data elements carry no series id. A reading is matched to its configured series by parameter, measurement name, measurement value name and unit together. The measurement value name alone (for example "hourly values") is shared by many series at the same station and is never used on its own.
 
-### Step 3 — Entity creation and update
+### Step 3 - Entity creation and update
 
 For each station–parameter combination:
 1. A Home Assistant sensor entity is created only once the station reports a valid value for that parameter. Parameters listed in the station configuration but never reported are not created. Entities that already exist from earlier versions are kept.
@@ -354,13 +354,13 @@ For each station–parameter combination:
 3. When no valid, non-null value is available, the entity is set to `unavailable`. It becomes available again automatically as soon as the station reports data
 4. Attributes are populated: station name, coordinates, distance from monitored point, RNMCA station/network IDs, measurement timestamp, QA/QC state/status, AQI code and name where available
 
-Station sensors are marked as **diagnostic** and **disabled by default** on new installs — they serve as raw reference data. The area estimate sensors and early-warning sensor remain enabled by default.
+Station sensors are marked as **diagnostic** and **disabled by default** on new installs - they serve as raw reference data. The area estimate sensors and early-warning sensor remain enabled by default.
 
 ---
 
 ## 7. Area Estimate Calculation
 
-For each point of interest and each detected parameter, the integration creates an **area estimate sensor** — a single combined value representing what the air quality near your monitored location likely is, based on readings from surrounding stations.
+For each point of interest and each detected parameter, the integration creates an **area estimate sensor** - a single combined value representing what the air quality near your monitored location likely is, based on readings from surrounding stations.
 
 ### Method: Inverse Distance Weighted (IDW) average
 
@@ -465,7 +465,7 @@ These are conservative reference thresholds. They are **not** replacements for t
 
 ### Multi-station escalation
 
-If two or more separate stations independently report watch-level events for the same monitored point, the overall state escalates to `warning` — because corroborating readings from multiple independent stations are treated as stronger evidence of a real event.
+If two or more separate stations independently report watch-level events for the same monitored point, the overall state escalates to `warning` - because corroborating readings from multiple independent stations are treated as stronger evidence of a real event.
 
 ### Direction and ETA
 
@@ -476,7 +476,7 @@ When a station reports an event and also provides wind speed and wind direction:
    ```
    ETA (minutes) = (distance_km / wind_speed_mps) × (1000 / 60)
    ```
-4. The ETA is intentionally approximate — it assumes straight-line movement at constant speed, with no modelling of terrain, atmospheric dispersion, changing wind direction, or pressure systems
+4. The ETA is intentionally approximate - it assumes straight-line movement at constant speed, with no modelling of terrain, atmospheric dispersion, changing wind direction, or pressure systems
 
 ### Early-warning sensor attributes
 
@@ -500,10 +500,10 @@ When a station reports an event and also provides wind speed and wind direction:
 |---|---|
 | **Polling interval** | The integration polls once an hour with `intervalCode=3h`, so each poll overlaps the previous one; the first run uses `24h` once to seed the local history |
 | **Actual data freshness** | The RNMCA API documentation states that recent cached data normally changes **about once per hour** |
-| **`1h` interval** | Not supported by the Simplified Data API — requesting it returns an error |
-| **Root network requests** | Requesting `networkId` of the root RNMCA network returns all locations across all subnetworks for the selected interval — avoid this unless every station nationwide is needed |
+| **`1h` interval** | Not supported by the Simplified Data API - requesting it returns an error |
+| **Root network requests** | Requesting `networkId` of the root RNMCA network returns all locations across all subnetworks for the selected interval - avoid this unless every station nationwide is needed |
 | **Configuration versioning** | The integration fetches the configuration once per start with `lastReceivedVersion=-1` |
-| **Forcing updates** | Do not use `homeassistant.update_entity` in automations targeting RNMCA sensors — the underlying cached data does not change on demand |
+| **Forcing updates** | Do not use `homeassistant.update_entity` in automations targeting RNMCA sensors - the underlying cached data does not change on demand |
 
 ---
 
@@ -512,7 +512,7 @@ When a station reports an event and also provides wind speed and wind direction:
 The current integration only uses the **recent cached data** (up to 7 days) available through the Simplified Data API. For deeper historical access:
 
 - The **Main Measurement Data API** provides arbitrary time-range queries (`POST /main/measurements/arbitrary/data/measurementValues`) for up to a 1-year span per request, for up to 100 measurement value IDs per request.
-- The **versioned endpoint** (`POST /main/measurements/versioned/data/measurementValues`) supports incremental database replication — ideal for building a long-term local RNMCA archive.
+- The **versioned endpoint** (`POST /main/measurements/versioned/data/measurementValues`) supports incremental database replication - ideal for building a long-term local RNMCA archive.
 - The **Air Quality Index API** also supports arbitrary historical AQI data via `POST /airquality/index/data/arbitrary/locations`.
 
 Building a full historical integration requires significant additional work: loading and caching the Main Measurement base configuration, resolving all ID references, managing large response payloads, and scheduling incremental syncs.

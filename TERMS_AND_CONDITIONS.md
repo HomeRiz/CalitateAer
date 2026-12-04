@@ -1,6 +1,6 @@
-# Terms and Conditions of Use — RNMCA API
+# Terms and Conditions of Use - RNMCA API
 
-**Issued by:** Ministerul Mediului, Apelor și Pădurilor (MMAP) — Ministry of Environment, Waters and Forests of Romania  
+**Issued by:** Ministerul Mediului, Apelor și Pădurilor (MMAP) - Ministry of Environment, Waters and Forests of Romania  
 **Applies to:** [calitateaer.ro](https://www.calitateaer.ro) and the RNMCA API  
 **Original document (Romanian):** [Termeni și condiții de utilizare RNMCA API (PDF)](https://www.calitateaer.ro/export/sites/default/.galleries/Legislation/Termeni-si-conditii.pdf_2063068895.pdf)
 
@@ -15,8 +15,8 @@
 | **Platform** | The website [www.calitateaer.ro](https://www.calitateaer.ro) and its associated applications |
 | **Service** | Access to the public datasets available on the Platform through the API |
 | **API** | Application Programming Interface that allows a Beneficiary to use the Service under these Terms |
-| **Provider (Furnizor)** | Ministerul Mediului, Apelor și Pădurilor (MMAP) — [http://www.mmediu.ro](http://www.mmediu.ro) |
-| **RNMCA** | Rețeaua Națională de Monitorizare a Calității Aerului — Romanian National Air Quality Monitoring Network |
+| **Provider (Furnizor)** | Ministerul Mediului, Apelor și Pădurilor (MMAP) - [http://www.mmediu.ro](http://www.mmediu.ro) |
+| **RNMCA** | Rețeaua Națională de Monitorizare a Calității Aerului - Romanian National Air Quality Monitoring Network |
 | **Beneficiary** | A natural or legal person who holds an API account and accepts these Terms and Conditions |
 | **Account** | An electronic registration allowing the Beneficiary to use the API |
 | **Authentication Credentials** | A username and password allowing a Beneficiary to call API functions |
@@ -106,6 +106,18 @@ The CalitateAer Home Assistant integration accesses the RNMCA API on behalf of t
 - Not exceeding API rate limits
 - Correctly attributing data as informational, unofficial, and sourced from RNMCA whenever that data is displayed or shared
 - Understanding that this integration is not affiliated with, endorsed by, or officially connected to MMAP or RNMCA
+
+### How the integration meets Section V
+
+| Requirement | How it is met |
+|---|---|
+| Source is RNMCA, obtained free of charge through the API, informative and unofficial | Every sensor carries an `attribution` attribute with all three statements, in the configured language; the warning map card shows the same text |
+| Exact measurement time | Station sensors expose `measurement_time`; the national stations sensor and the map card show the time of the newest measurement |
+| Data not modified; processing described | Station sensors show the value RNMCA publishes, only rounded for display. Area estimates, warnings and arrival times are the integration's own processing, described in the README (*Early-warning system*, *Legal and Data Notes*) and in API.md (area estimate calculation) |
+| Air quality scale stated | The README explains the RNMCA 1 to 6 index and the limits behind every warning, with their sources |
+| Not misleading | Warnings are labelled as the integration's estimates, not RNMCA or official warnings |
+
+The terms license the **data** only. They grant no right to RNMCA's or the Ministry's name, logo or emblem, so the integration uses its own icon and names RNMCA only as the data source.
 
 ---
 
