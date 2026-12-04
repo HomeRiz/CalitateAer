@@ -471,8 +471,11 @@ class CalitateAerCoordinator(DataUpdateCoordinator):
                     if cache is None:
                         self.fetch_time = int(time.time())
                         self._save_cache()
+                        self.update_interval = timedelta(hours=DEFAULT_RECENT_POLL_HOURS)
                     else:
                         self.fetch_time = int(cache.get("time", 0))
+                        due = self.fetch_time + DEFAULT_RECENT_POLL_HOURS * 3600 - time.time()
+                        self.update_interval = timedelta(seconds=max(300, due))
         except ConfigEntryAuthFailed:
             raise
         except aiohttp.ClientResponseError as err:
