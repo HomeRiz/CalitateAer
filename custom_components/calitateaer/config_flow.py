@@ -99,7 +99,7 @@ async def geocode_romania_locality(county_code, locality):
 class CalitateAerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for RNMCA Air Quality."""
     VERSION = 1
-    MINOR_VERSION = 2
+    MINOR_VERSION = 3
 
     def __init__(self):
         """Initialize the config flow."""

@@ -100,7 +100,41 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 continue
             registry.async_update_entity(entity.entity_id, disabled_by=None)
         hass.config_entries.async_update_entry(entry, minor_version=2)
+    if entry.version == 1 and entry.minor_version < 3:
+        _relabel_irradiance_statistics(hass, entry)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
     return True
+
+
+def _relabel_irradiance_statistics(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Relabel stored solar statistics from W/m2 to W/m², the same unit spelled the HA way.
+
+    Without this, Home Assistant asks every user to fix the unit by hand after 1.6.0.
+    """
+    if "recorder" not in hass.config.components:
+        return
+    try:
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder import statistics as recorder_statistics
+    except ImportError:
+        return
+    unit = "W/m²"
+    converter = getattr(recorder_statistics, "STATISTIC_UNIT_TO_UNIT_CONVERTER", {}).get(unit)
+    unit_class = converter.UNIT_CLASS if converter is not None else None
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.domain == "sensor" and entity.original_device_class == "irradiance":
+            try:
+                try:
+                    recorder_statistics.async_update_statistics_metadata(
+                        hass, entity.entity_id, new_unit_class=unit_class, new_unit_of_measurement=unit
+                    )
+                except TypeError:
+                    get_instance(hass).async_update_statistics_metadata(
+                        entity.entity_id, new_unit_of_measurement=unit
+                    )
+            except Exception as err:  # noqa: BLE001 - never block setup over statistics
+                _LOGGER.debug("Could not relabel statistics of %s: %s", entity.entity_id, err)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
