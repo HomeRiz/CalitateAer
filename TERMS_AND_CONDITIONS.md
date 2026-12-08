@@ -111,11 +111,11 @@ The CalitateAer Home Assistant integration accesses the RNMCA API on behalf of t
 
 | Requirement | How it is met |
 |---|---|
-| Source is RNMCA, obtained free of charge through the API, informative and unofficial | Every sensor carries an `attribution` attribute with all three statements, in the configured language; the warning map card shows the same text |
-| Exact measurement time | Station sensors expose `measurement_time`; the national stations sensor and the map card show the time of the newest measurement |
-| Data not modified; processing described | Station sensors show the value RNMCA publishes, only rounded for display. Area estimates, warnings and arrival times are the integration's own processing, described in the README (*Early-warning system*, *Legal and Data Notes*) and in API.md (area estimate calculation) |
-| Air quality scale stated | The README explains the RNMCA 1 to 6 index and the limits behind every warning, with their sources |
-| Not misleading | Warnings are labelled as the integration's estimates, not RNMCA or official warnings |
+| Source is RNMCA, obtained free of charge through the API, informative and unofficial | Every sensor carries an `attribution` attribute with all three statements, and every map shows the same text |
+| Exact measurement time | Sensors expose `measured_at` and the measurement time of every station used; the maps show the time of the newest data |
+| Data not modified; processing described | Station details show the values RNMCA publishes, only rounded for display. The score per location, daily grades and trend are the integration's own processing, described in the README (*How the score is calculated*) and in API.md (*Area Estimate Calculation*) |
+| Air quality scale stated | The README explains the RNMCA 1 to 6 index and the bands used for the score |
+| Not misleading | The score is labelled as an estimate made by the integration, not an RNMCA value |
 
 The terms license the **data** only. They grant no right to RNMCA's or the Ministry's name, logo or emblem, so the integration uses its own icon and names RNMCA only as the data source.
 

@@ -1,6 +1,6 @@
 # API Documentation - CalitateAer Integration
 
-This document explains in detail how the CalitateAer Home Assistant integration communicates with the RNMCA (`calitateaer.ro`) API servers, what data it requests, how it processes responses, and how it combines values from multiple stations to produce the area estimates and early-warning sensors exposed in Home Assistant.
+This document explains in detail how the CalitateAer Home Assistant integration communicates with the RNMCA (`calitateaer.ro`) API servers, what data it requests, how it processes responses, and how it combines values from nearby stations into the air quality score shown for each location in Home Assistant.
 
 For legal terms governing the use of this API, see [TERMS_AND_CONDITIONS.md](TERMS_AND_CONDITIONS.md) and [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 
@@ -15,14 +15,12 @@ For legal terms governing the use of this API, see [TERMS_AND_CONDITIONS.md](TER
 5. [API Modules](#5-api-modules)
    - [Simplified Data API](#51-simplified-data-api-used-by-this-integration)
    - [Main Measurement Data API](#52-main-measurement-data-api-not-currently-used)
-   - [Air Quality Index API](#53-air-quality-index-api-not-currently-used)
+   - [Air Quality Index API](#53-air-quality-index-api-used-for-the-last-7-days)
 6. [How This Integration Uses the API](#6-how-this-integration-uses-the-api)
 7. [Area Estimate Calculation](#7-area-estimate-calculation)
-8. [Weather Summary Sensor](#8-weather-summary-sensor)
-9. [Early-Warning Logic](#9-early-warning-logic)
-10. [Data Freshness and Polling Cadence](#10-data-freshness-and-polling-cadence)
-11. [Historical and Database-Level Access](#11-historical-and-database-level-access)
-12. [Interactive API Explorer](#12-interactive-api-explorer)
+8. [Data Freshness and Polling Cadence](#8-data-freshness-and-polling-cadence)
+9. [Historical and Database-Level Access](#9-historical-and-database-level-access)
+10. [Interactive API Explorer](#10-interactive-api-explorer)
 
 ---
 
@@ -287,7 +285,7 @@ The versioned endpoint is designed for replicating the RNMCA database incrementa
 
 ---
 
-### 5.3 Air Quality Index API - *Not currently used*
+### 5.3 Air Quality Index API - *Used for the last 7 days*
 
 **Swagger UI:** [https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Air%20Quality%20Index%20API](https://calitateaer.ro:8443/swagger-ui/index.html?configUrl=%2Fapi-docs%2Fswagger-config&urls.primaryName=Air%20Quality%20Index%20API)
 
@@ -310,218 +308,97 @@ This module focuses specifically on air quality index data computed according to
 
 AQI entity IDs in this module match the corresponding IDs in the Main Measurement Data API, so they can be cross-referenced if needed.
 
-The Simplified Data API already embeds both specific and general index values in its measurement response, making a separate call to the AQI API redundant for current-value use cases. The AQI API becomes useful for historical AQI trend analysis or for building dedicated index dashboards.
+The Simplified Data API already embeds both specific and general index values in its measurement response, making a separate call to the AQI API redundant for current-value use cases. This integration calls `POST /airquality/index/data/arbitrary/locations` once, when it starts for the first time, to load the last 7 days of hourly index values for every station. They feed the daily grades, the trend and the charts.
 
 ---
 
 ## 6. How This Integration Uses the API
 
-At startup and at each polling cycle the integration performs the following steps:
-
-### Step 1 - Configuration fetch
+### Step 1 - Configuration
 
 ```
 GET /airquality/simplified/config/all?lastReceivedVersion=-1
 ```
 
-This returns the full Simplified configuration including all 50 RNMCA networks, 186 locations (as of 2026-05), station coordinates, and measurement value definitions for each station.
+Loaded once per start. It lists every RNMCA network and station with coordinates, the measured parameters and the official index bands (1 to 6) for each pollutant. The integration keeps the station list and the bands; the score uses exactly these bands.
 
-The integration:
-1. Iterates over all locations in the configuration
-2. Calculates the great-circle (haversine) distance from each station to each configured point of interest
-3. Keeps all stations within the configured monitoring radius
-4. Stores station metadata: ID, network ID, name, coordinates, distance, and source point of interest
-
-### Step 2 - Data fetch per network
-
-For each unique network ID that contains at least one station within range:
+### Step 2 - Last 7 days, once
 
 ```
-GET /airquality/simplified/data/recent/network?networkId=<id>&intervalCode=3h
+POST /airquality/index/data/arbitrary/locations
 ```
 
-The response is a list of location data objects. Each location contains one or more timestamp groups, and each timestamp group contains a list of measurement values.
+On the first start the integration asks for the hourly index values of all stations for the last 7 days. If the call fails it is tried again after 24 hours, not sooner.
 
-The integration orders the timestamp groups by `dateTime` and, for each station parameter, uses the newest group that holds a valid, non-null value. Parameters reported less often than hourly therefore keep their latest reading from the 3-hour window.
+### Step 3 - Hourly data for the whole network
 
-Data elements carry no series id. A reading is matched to its configured series by parameter, measurement name, measurement value name and unit together. The measurement value name alone (for example "hourly values") is shared by many series at the same station and is never used on its own.
+```
+GET /airquality/simplified/data/recent/network?networkId=<root>&intervalCode=3h
+```
 
-### Step 3 - Entity creation and update
+One call per hour for the root network returns the newest values of every station in Romania. The first call after a longer gap uses `intervalCode=24h` to fill it. All locations, cards, charts and moving people or phones reuse this data; entering coordinates in a card or opening a chart makes no API call.
 
-For each station–parameter combination:
-1. A Home Assistant sensor entity is created only once the station reports a valid value for that parameter. Parameters listed in the station configuration but never reported are not created. Entities that already exist from earlier versions are kept.
-2. The entity state is set to the `usedValue` from the most recent valid measurement
-3. When no valid, non-null value is available, the entity is set to `unavailable`. It becomes available again automatically as soon as the station reports data
-4. Attributes are populated: station name, coordinates, distance from monitored point, RNMCA station/network IDs, measurement timestamp, QA/QC state/status, AQI code and name where available
+The answer also lists the remaining hours of the current day as empty placeholders (`valid: false`, no value). They are ignored, so nothing is ever shown as measured in the future.
 
-Station sensors are marked as **diagnostic** and **disabled by default** on new installs - they serve as raw reference data. The area estimate sensors and early-warning sensor remain enabled by default.
+### Step 4 - Sensors
+
+For each saved location the integration creates:
+
+| Sensor | State | Main attributes |
+|---|---|---|
+| Air quality | RNMCA grade name (good to extremely poor) | `score`, `grade`, `dominant_pollutant`, `pollutants`, `stations_used`, `station`, `distance_km`, `days`, `measured_at`, `attribution` |
+| Air quality trend | improved, unchanged or worse (today against yesterday) | `days` |
+| PM2.5, PM10, NO2, O3, SO2 | estimated value in µg/m³ | contributing stations with value, distance and weight |
 
 ---
 
 ## 7. Area Estimate Calculation
 
-For each point of interest and each detected parameter, the integration creates an **area estimate sensor** - a single combined value representing what the air quality near your monitored location likely is, based on readings from surrounding stations.
+The score for a location is an estimate made by this integration, not an RNMCA value.
 
-### Method: Inverse Distance Weighted (IDW) average
+1. **One value per pollutant.** For each pollutant the integration takes the **3 nearest stations that measured it in the last 3 hours** and averages their values with inverse distance squared weights:
 
-The formula used is:
-
-```
-estimated_value = Σ (value_i / distance_i²) / Σ (1 / distance_i²)
-```
-
-where `value_i` is the reading at station `i` and `distance_i` is the distance in kilometres from that station to the monitored point.
-
-Stations closer to the monitored point receive significantly more weight than distant stations. A station 5 km away gets 4× the weight of one 10 km away.
-
-**Important caveats:**
-
-- This is **not an official RNMCA interpolation model**. It is a practical estimate for Home Assistant dashboards and automations.
-- Only stations with `valid=true` and non-null `usedValue` are included in the calculation.
-- The calculation assumes flat space (short distances). For very large radii this becomes less accurate.
-- Different stations update at different times; the latest measurement time per station is exposed in the sensor attributes.
-
-### Area estimate sensor attributes
-
-| Attribute | Description |
-|---|---|
-| `station_count` | Number of stations contributing to the estimate |
-| `nearest_station_distance_km` | Distance to the closest contributing station |
-| `farthest_station_distance_km` | Distance to the farthest contributing station |
-| `minimum_value` | Lowest raw value among contributing stations |
-| `maximum_value` | Highest raw value among contributing stations |
-| `latest_measurement_time` | Most recent measurement timestamp among contributing stations |
-| `contributing_stations` | List of station names, values, distances, and individual measurement times |
-| `method` | Always `inverse_distance_weighted_area_estimate` |
-
----
-
-## 8. Weather Summary Sensor
-
-For each monitored point, the integration creates a **weather summary sensor** that combines wind and pressure readings from all nearby stations using the same IDW formula.
-
-### State
-
-The sensor state is the estimated 16-point compass sector when wind direction data is available:
-
-```
-N, NNE, NE, ENE, E, ESE, SE, SSE, S, SSW, SW, WSW, W, WNW, NW, NNW
-```
-
-### Attributes
-
-| Attribute | Description |
-|---|---|
-| `estimated_wind_speed_mps` | IDW-weighted wind speed in metres per second |
-| `estimated_wind_speed_kmh` | Same in km/h |
-| `estimated_wind_speed_band` | Speed band label (following RNMCA website convention) |
-| `estimated_wind_direction_degrees` | IDW-weighted wind direction in degrees (0–360) |
-| `estimated_wind_direction_cardinal` | 16-point compass abbreviation |
-| `estimated_wind_direction_name` | Full name (e.g., "South-Southwest") |
-| `estimated_air_pressure_hpa` | IDW-weighted air pressure in hPa |
-| `wind_station_count` | Number of stations contributing wind data |
-| `pressure_station_count` | Number of stations contributing pressure data |
-| `contributing_stations` | Per-station detail |
-
-### Wind speed bands
-
-| Band |
-|---|
-| `< 0.50 m/s` |
-| `0.50 – 2.00 m/s` |
-| `2.00 – 6.00 m/s` |
-| `6.00 – 8.00 m/s` |
-| `8.00 – 10.00 m/s` |
-| `10.00 – 12.00 m/s` |
-| `> 12.00 m/s` |
-
----
-
-## 9. Early-Warning Logic
-
-For each monitored point the integration creates an **early-warning summary sensor** with three possible states:
-
-| State | Meaning |
-|---|---|
-| `clear` | No elevated readings detected among nearby stations |
-| `watch` | One station reporting a moderate-level event, or integration-side threshold exceeded |
-| `warning` | One station reporting a high-level event, or two or more separate stations at watch level |
-
-### Classification sources
-
-**Primary: RNMCA air quality index codes**
-
-| Index code | Integration state |
-|---|---|
-| 1–2 | `clear` |
-| 3 | `watch` |
-| 4–6 | `warning` |
-
-**Fallback: integration-side thresholds (when no AQI index is available)**
-
-Applied for: PM10, PM2.5, NO2, SO2, O3, CO, benzene, H2S, NH3, wind speed, solar radiation, air temperature.
-
-These are conservative reference thresholds. They are **not** replacements for the official RNMCA threshold exceedance data available through the Main Measurement Data API.
-
-### Multi-station escalation
-
-If two or more separate stations independently report watch-level events for the same monitored point, the overall state escalates to `warning` - because corroborating readings from multiple independent stations are treated as stronger evidence of a real event.
-
-### Direction and ETA
-
-When a station reports an event and also provides wind speed and wind direction:
-1. The bearing from the event station to the monitored point is calculated using WGS84 coordinates
-2. The wind vector at the station is compared to that bearing
-3. If the wind is generally blowing toward the monitored point, an ETA is estimated as:
    ```
-   ETA (minutes) = (distance_km / wind_speed_mps) × (1000 / 60)
+   value = Σ (value_i / d_i²) / Σ (1 / d_i²)
    ```
-4. The ETA is intentionally approximate - it assumes straight-line movement at constant speed, with no modelling of terrain, atmospheric dispersion, changing wind direction, or pressure systems
 
-### Early-warning sensor attributes
+   `d_i` is the distance in kilometres; anything closer than 1 km counts as 1 km. A station 3 km away weighs 4 times more than one 6 km away.
+2. **Grade per pollutant.** The value is placed in the official RNMCA bands from the configuration (Step 1).
+3. **The worst pollutant decides.** The overall grade is the worst pollutant grade, the same rule RNMCA uses for a station's general index.
+4. **Decimal score.** Grade plus the position inside that grade's band. Example: PM2.5 grade 3 is 15 to 50 µg/m³, so 23.5 µg/m³ gives 3 + (23.5 - 15) / (50 - 15) = **3.24**.
+5. **Fallback.** If no station has a recent value, the official grade of the nearest station is shown.
 
-| Attribute | Description |
-|---|---|
-| `state_label` | Human-readable state name |
-| `event_count` | Total number of events (watch + warning) detected |
-| `warning_count` | Number of warning-level events |
-| `watch_count` | Number of watch-level events |
-| `nearest_event_distance_km` | Distance to the nearest triggering station |
-| `primary_direction_from_poi` | Compass direction toward the primary event station |
-| `primary_eta_minutes` | Estimated minutes until the primary event reaches the monitored point (null if no wind data) |
-| `top_event_summary` | Human-readable string describing the most significant event |
-| `events` | Full list of events with station name, parameter, value, unit, distance, direction, QA/QC, AQI details, and ETA |
+The charts use the same method for every past hour. Daily grades and the trend are calculated by this integration from the hourly values.
+
+**Caveats:** this is not an official RNMCA interpolation model; stations update at different times (each sensor lists the measurement time of every station used); distances use the haversine formula.
 
 ---
 
-## 10. Data Freshness and Polling Cadence
+## 8. Data Freshness and Polling Cadence
 
 | Behaviour | Detail |
 |---|---|
-| **Polling interval** | The integration polls once an hour with `intervalCode=3h`, so each poll overlaps the previous one; the first run uses `24h` once to seed the local history |
-| **Actual data freshness** | The RNMCA API documentation states that recent cached data normally changes **about once per hour** |
-| **`1h` interval** | Not supported by the Simplified Data API - requesting it returns an error |
-| **Root network requests** | Requesting `networkId` of the root RNMCA network returns all locations across all subnetworks for the selected interval - avoid this unless every station nationwide is needed |
-| **Configuration versioning** | The integration fetches the configuration once per start with `lastReceivedVersion=-1` |
-| **Forcing updates** | Do not use `homeassistant.update_entity` in automations targeting RNMCA sensors - the underlying cached data does not change on demand |
+| **Polling interval** | Once an hour, never twice within 55 minutes, also after a restart |
+| **Data freshness** | RNMCA publishes recent data about once per hour |
+| **`1h` interval** | Not supported by the Simplified Data API; requesting it returns an error |
+| **Configuration** | Fetched once per start with `lastReceivedVersion=-1` |
+| **Forcing updates** | Not needed and not useful: the API's cached data does not change on demand |
 
 ---
 
-## 11. Historical and Database-Level Access
+## 9. Historical and Database-Level Access
 
-The current integration only uses the **recent cached data** (up to 7 days) available through the Simplified Data API. For deeper historical access:
+The integration keeps 7 days of hourly values. For deeper history:
 
 - The **Main Measurement Data API** provides arbitrary time-range queries (`POST /main/measurements/arbitrary/data/measurementValues`) for up to a 1-year span per request, for up to 100 measurement value IDs per request.
-- The **versioned endpoint** (`POST /main/measurements/versioned/data/measurementValues`) supports incremental database replication - ideal for building a long-term local RNMCA archive.
-- The **Air Quality Index API** also supports arbitrary historical AQI data via `POST /airquality/index/data/arbitrary/locations`.
+- The **versioned endpoint** (`POST /main/measurements/versioned/data/measurementValues`) supports incremental database replication.
+- The **Air Quality Index API** supports arbitrary historical index data via `POST /airquality/index/data/arbitrary/locations`.
 
-Building a full historical integration requires significant additional work: loading and caching the Main Measurement base configuration, resolving all ID references, managing large response payloads, and scheduling incremental syncs.
-
-**If you need database-level historical access for research or analytics purposes**, contact MMAP directly through the API request form at [https://www.calitateaer.ro/public/webservice-page/](https://www.calitateaer.ro/public/webservice-page/) and indicate in your request that you need access to the Main Measurement Data API and/or versioned replication endpoints. The API access level granted may vary depending on your stated use case.
+**If you need database-level historical access for research or analytics purposes**, contact MMAP through the API request form at [https://www.calitateaer.ro/public/webservice-page/](https://www.calitateaer.ro/public/webservice-page/) and say that you need the Main Measurement Data API and/or the versioned replication endpoints.
 
 ---
 
-## 12. Interactive API Explorer
+## 10. Interactive API Explorer
 
 All three API modules are browsable through the RNMCA Swagger UI:
 
