@@ -4,13 +4,12 @@ from __future__ import annotations
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import model
-from .const import DOMAIN, NAME
+from .const import ADVICE_STATES
 from .coordinator import AirQualityCoordinator
+from .entity import PlaceEntity
 
 POLLUTANT_CLASSES = {
     "pm25": SensorDeviceClass.PM25,
@@ -21,44 +20,20 @@ POLLUTANT_CLASSES = {
 }
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback) -> None:
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback) -> None:
     coordinator: AirQualityCoordinator = entry.runtime_data
     for place_id, place in (coordinator.data or {}).get("places", {}).items():
         entities: list[SensorEntity] = [
             GradeSensor(coordinator, place_id, place["name"]),
             TrendSensor(coordinator, place_id, place["name"]),
+            AdviceSensor(coordinator, place_id, place["name"]),
         ]
         keys = list(dict.fromkeys([*model.POLLUTANT_ORDER[:5], *place.get("pollutants", {})]))
         entities += [PollutantSensor(coordinator, place_id, place["name"], key) for key in keys]
         async_add_entities(entities, config_subentry_id=place_id)
 
 
-class _PlaceEntity(CoordinatorEntity[AirQualityCoordinator], SensorEntity):
-    _attr_has_entity_name = True
-
-    def __init__(self, coordinator: AirQualityCoordinator, zone: str, place_name: str, key: str) -> None:
-        super().__init__(coordinator)
-        self._place_id = zone
-        self._attr_unique_id = f"{coordinator.entry.entry_id}_{zone}_{key}"
-        self._attr_attribution = coordinator.attribution
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{zone}")},
-            name=place_name,
-            manufacturer="RNMCA data (calitateaer.ro)",
-            model=NAME,
-            entry_type=DeviceEntryType.SERVICE,
-        )
-
-    @property
-    def place(self) -> dict:
-        return (self.coordinator.data or {}).get("places", {}).get(self._place_id) or {}
-
-    @property
-    def available(self) -> bool:
-        return super().available and bool(self.place)
-
-
-class GradeSensor(_PlaceEntity):
+class GradeSensor(PlaceEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = model.STATES
     _attr_translation_key = "grade"
@@ -80,7 +55,7 @@ class GradeSensor(_PlaceEntity):
         return attrs
 
 
-class TrendSensor(_PlaceEntity):
+class TrendSensor(PlaceEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = model.TRENDS
     _attr_translation_key = "trend"
@@ -109,7 +84,38 @@ class TrendSensor(_PlaceEntity):
         }
 
 
-class PollutantSensor(_PlaceEntity):
+class AdviceSensor(PlaceEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ADVICE_STATES
+    _attr_translation_key = "advice"
+    _attr_icon = "mdi:window-open"
+
+    def __init__(self, coordinator, zone, place_name) -> None:
+        super().__init__(coordinator, zone, place_name, "advice")
+
+    @property
+    def current(self) -> dict:
+        return self.coordinator.advice(self.place)
+
+    @property
+    def native_value(self) -> str | None:
+        return self.current["advice"]
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.current["advice"] is not None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {
+            "outdoor_temperature": self.current["outdoor_temperature"],
+            "clean_limit": self.coordinator.clean_limit(),
+            "cold_below": self.coordinator.cold_below(),
+            "hot_above": self.coordinator.hot_above(),
+        }
+
+
+class PollutantSensor(PlaceEntity, SensorEntity):
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator, zone, place_name, key) -> None:

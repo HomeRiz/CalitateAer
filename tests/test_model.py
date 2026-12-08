@@ -284,3 +284,23 @@ def test_score_series_matches_live_estimate_and_has_gaps():
     assert later[0]["t"][11:16] == "08:00" and later[0]["grade"] == 2
     assert later[-1]["score"] is None
     assert model.score_series(conf, history, None, None, 100000, now) == []
+
+
+def test_airing_advice_without_grade_has_no_advice():
+    assert model.airing_advice(None, 3, 20, 10, 28) == {"clean_air": None, "advice": None}
+    assert model.airing_advice(0, 3, 20, 10, 28) == {"clean_air": None, "advice": None}
+
+
+def test_airing_advice_closed_above_limit():
+    assert model.airing_advice(4, 3, 20, 10, 28) == {"clean_air": False, "advice": "closed"}
+    assert model.airing_advice(3, 2, 20, 10, 28) == {"clean_air": False, "advice": "closed"}
+
+
+def test_airing_advice_open_when_mild():
+    assert model.airing_advice(2, 3, 20, 10, 28) == {"clean_air": True, "advice": "open"}
+    assert model.airing_advice(1, 3, None, 10, 28) == {"clean_air": True, "advice": "open"}
+
+
+def test_airing_advice_short_when_cold_or_hot():
+    assert model.airing_advice(1, 3, 3, 10, 28) == {"clean_air": True, "advice": "short"}
+    assert model.airing_advice(1, 3, 30, 10, 28) == {"clean_air": True, "advice": "short"}
