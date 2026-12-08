@@ -1,0 +1,170 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Cont RNMCA",
+        "description": "Datele de acces emise de MMAP pentru API-ul RNMCA (calitateaer.ro/public/webservice-page).",
+        "data": {
+          "username": "Utilizator",
+          "password": "Parolă"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Parola RNMCA",
+        "description": "Introduceți parola nouă pentru {username}.",
+        "data": {
+          "password": "Parolă"
+        }
+      },
+      "locations": {
+        "title": "Locații",
+        "description": "Alegeți locurile pentru care se calculează calitatea aerului. Selectați locații existente în Home Assistant (zone, persoane, telefoane) și folosiți butonul de adăugare de sub listă pentru mai multe. Pentru un loc care nu există în Home Assistant, bifați „Adaugă o locație nouă” și apăsați Trimite.",
+        "data": {
+          "locations": "Locație",
+          "pins": "Locații adăugate",
+          "add_new": "Adaugă o locație nouă (coordonate GPS sau punct pe hartă)"
+        },
+        "data_description": {
+          "locations": "Locații existente în Home Assistant. O persoană sau un telefon urmează poziția GPS.",
+          "pins": "Adăugate prin coordonate GPS sau punct pe hartă. Debifați pentru a renunța la una.",
+          "add_new": "Deschide pagina următoare; apoi reveniți aici."
+        }
+      },
+      "new_location": {
+        "title": "Adaugă o locație nouă",
+        "description": "Cum doriți să indicați locația?",
+        "menu_options": {
+          "gps": "Coordonate GPS",
+          "map": "Punct pe hartă"
+        }
+      },
+      "gps": {
+        "title": "Coordonate GPS",
+        "data": {
+          "name": "Nume",
+          "latitude": "Latitudine",
+          "longitude": "Longitudine"
+        }
+      },
+      "map": {
+        "title": "Punct pe hartă",
+        "data": {
+          "name": "Nume",
+          "location": "Locație"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "RNMCA a respins utilizatorul sau parola.",
+      "cannot_connect": "API-ul RNMCA nu răspunde.",
+      "no_locations": "Alegeți sau adăugați cel puțin o locație."
+    },
+    "abort": {
+      "already_configured": "Acest cont RNMCA este deja configurat.",
+      "reauth_successful": "Parola a fost actualizată."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opțiuni",
+        "description": "Locațiile sunt listate pe pagina integrării; folosiți „Adaugă locație” acolo.",
+        "data": {
+          "radius": "Rază de căutare",
+          "show_panel": "Arată harta completă în bara laterală"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grade": {
+        "name": "Calitatea aerului",
+        "state": {
+          "good": "Bun",
+          "acceptable": "Acceptabil",
+          "moderate": "Moderat",
+          "bad": "Rău",
+          "very_bad": "Foarte rău",
+          "extremely_bad": "Extrem de rău",
+          "insufficient": "Date insuficiente",
+          "missing": "Date lipsă"
+        }
+      },
+      "trend": {
+        "name": "Tendința calității aerului",
+        "state": {
+          "improved": "S-a îmbunătățit",
+          "unchanged": "Neschimbată",
+          "worse": "S-a înrăutățit",
+          "unknown": "Necunoscută"
+        }
+      },
+      "pm25": {
+        "name": "PM2.5"
+      },
+      "pm10": {
+        "name": "PM10"
+      },
+      "no2": {
+        "name": "NO2"
+      },
+      "o3": {
+        "name": "O3"
+      },
+      "so2": {
+        "name": "SO2"
+      },
+      "co": {
+        "name": "CO"
+      },
+      "c6h6": {
+        "name": "Benzen"
+      }
+    }
+  },
+  "config_subentries": {
+    "location": {
+      "initiate_flow": {
+        "user": "Adaugă locație"
+      },
+      "entry_type": "Locație",
+      "step": {
+        "user": {
+          "title": "Adaugă locație",
+          "description": "Urmăriți o locație existentă în Home Assistant, introduceți coordonate GPS sau fixați un punct pe hartă.",
+          "menu_options": {
+            "entity": "Locație existentă în Home Assistant",
+            "gps": "Coordonate GPS",
+            "map": "Punct pe hartă"
+          }
+        },
+        "entity": {
+          "title": "Locație existentă în Home Assistant",
+          "data": {
+            "entity_id": "Locație",
+            "name": "Nume (opțional)"
+          }
+        },
+        "gps": {
+          "title": "Coordonate GPS",
+          "data": {
+            "name": "Nume",
+            "latitude": "Latitudine",
+            "longitude": "Longitudine"
+          }
+        },
+        "map": {
+          "title": "Punct pe hartă",
+          "data": {
+            "name": "Nume",
+            "location": "Locație"
+          }
+        }
+      },
+      "error": {
+        "already_saved": "Această locație este deja salvată."
+      }
+    }
+  }
+}

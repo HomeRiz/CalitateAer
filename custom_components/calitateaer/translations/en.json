@@ -1,0 +1,170 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "RNMCA account",
+        "description": "Credentials issued by MMAP for the RNMCA API (calitateaer.ro/public/webservice-page).",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      },
+      "reauth_confirm": {
+        "title": "RNMCA password",
+        "description": "Enter the new password for {username}.",
+        "data": {
+          "password": "Password"
+        }
+      },
+      "locations": {
+        "title": "Locations",
+        "description": "Choose the places to grade. Pick existing Home Assistant locations (zones, people, phones) and use the add button under the list for more. To add a place that is not in Home Assistant, tick \"Add a new location\" and press Submit.",
+        "data": {
+          "locations": "Location",
+          "pins": "Added locations",
+          "add_new": "Add a new location (GPS coordinates or map pin)"
+        },
+        "data_description": {
+          "locations": "Existing Home Assistant locations. A person or phone follows its GPS position.",
+          "pins": "Added by GPS coordinates or a map pin. Untick to leave one out.",
+          "add_new": "Opens the next page; you come back here afterwards."
+        }
+      },
+      "new_location": {
+        "title": "Add a new location",
+        "description": "How do you want to give the location?",
+        "menu_options": {
+          "gps": "GPS coordinates",
+          "map": "Pin on the map"
+        }
+      },
+      "gps": {
+        "title": "GPS coordinates",
+        "data": {
+          "name": "Name",
+          "latitude": "Latitude",
+          "longitude": "Longitude"
+        }
+      },
+      "map": {
+        "title": "Pin on the map",
+        "data": {
+          "name": "Name",
+          "location": "Location"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "RNMCA rejected the username or password.",
+      "cannot_connect": "Could not reach the RNMCA API.",
+      "no_locations": "Choose or add at least one location."
+    },
+    "abort": {
+      "already_configured": "This RNMCA account is already set up.",
+      "reauth_successful": "Password updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "description": "Locations are listed on the integration page; use \"Add location\" there.",
+        "data": {
+          "radius": "Search radius",
+          "show_panel": "Show the full map in the sidebar"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "grade": {
+        "name": "Air quality",
+        "state": {
+          "good": "Good",
+          "acceptable": "Acceptable",
+          "moderate": "Moderate",
+          "bad": "Bad",
+          "very_bad": "Very bad",
+          "extremely_bad": "Extremely bad",
+          "insufficient": "Insufficient data",
+          "missing": "Missing data"
+        }
+      },
+      "trend": {
+        "name": "Air quality trend",
+        "state": {
+          "improved": "Improved",
+          "unchanged": "Unchanged",
+          "worse": "Worse",
+          "unknown": "Unknown"
+        }
+      },
+      "pm25": {
+        "name": "PM2.5"
+      },
+      "pm10": {
+        "name": "PM10"
+      },
+      "no2": {
+        "name": "NO2"
+      },
+      "o3": {
+        "name": "O3"
+      },
+      "so2": {
+        "name": "SO2"
+      },
+      "co": {
+        "name": "CO"
+      },
+      "c6h6": {
+        "name": "Benzene"
+      }
+    }
+  },
+  "config_subentries": {
+    "location": {
+      "initiate_flow": {
+        "user": "Add location"
+      },
+      "entry_type": "Location",
+      "step": {
+        "user": {
+          "title": "Add location",
+          "description": "Follow an existing Home Assistant location, type GPS coordinates or drop a pin on the map.",
+          "menu_options": {
+            "entity": "Existing Home Assistant location",
+            "gps": "GPS coordinates",
+            "map": "Pin on the map"
+          }
+        },
+        "entity": {
+          "title": "Existing Home Assistant location",
+          "data": {
+            "entity_id": "Location",
+            "name": "Name (optional)"
+          }
+        },
+        "gps": {
+          "title": "GPS coordinates",
+          "data": {
+            "name": "Name",
+            "latitude": "Latitude",
+            "longitude": "Longitude"
+          }
+        },
+        "map": {
+          "title": "Pin on the map",
+          "data": {
+            "name": "Name",
+            "location": "Location"
+          }
+        }
+      },
+      "error": {
+        "already_saved": "This location is already saved."
+      }
+    }
+  }
+}
