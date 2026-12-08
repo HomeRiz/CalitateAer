@@ -28,6 +28,10 @@ const TEXT = {
     hint: "Add at least one location in the card settings",
     legacy: "This card now uses locations. Open the card settings and pick them again.",
     chart: "Show the chart",
+    advice: {
+      open: "Clean air, you can open the windows", short: "Clean air, open the windows briefly",
+      outside: (t) => `, it is ${t}°C outside`, closed: "Keep the windows closed",
+    },
     ed: {
       title: "Title", titlePh: "Optional",
       locations: "Locations", noLocations: "No locations yet. Add one below.",
@@ -57,6 +61,10 @@ const TEXT = {
     hint: "Adăugați cel puțin o locație în setările cardului",
     legacy: "Acest card folosește acum locații. Deschideți setările cardului și alegeți-le din nou.",
     chart: "Arată graficul",
+    advice: {
+      open: "Aer curat, puteți deschide geamurile", short: "Aer curat, aerisiți scurt",
+      outside: (t) => `, afară sunt ${t}°C`, closed: "Țineți geamurile închise",
+    },
     ed: {
       title: "Titlu", titlePh: "Opțional",
       locations: "Locații", noLocations: "Nicio locație încă. Adăugați una mai jos.",
@@ -100,6 +108,7 @@ ha-card { padding: 14px 16px; container-type: inline-size; }
 .score.sm { min-width: 36px; width: 36px; height: 28px; font-size: 13px; padding: 0; border-radius: 8px; }
 .label { font-size: 20px; font-weight: 600; color: var(--primary-text-color); overflow-wrap: anywhere; }
 .sub { font-size: 12px; color: var(--secondary-text-color); margin-top: 2px; }
+.advice { font-size: 13px; color: var(--secondary-text-color); margin: 4px 0 0; overflow-wrap: anywhere; }
 .section { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); margin: 10px 0 6px;
   text-transform: uppercase; letter-spacing: 0.04em; }
 .rows { display: grid; gap: 4px; }
@@ -186,6 +195,13 @@ function scoreText(d) {
 
 function pastDays(d) {
   return (d.days ?? []).slice(0, -1).slice(-3);
+}
+
+function adviceLine(tr, d) {
+  const base = d.advice ? tr.advice[d.advice] : null;
+  if (!base) return "";
+  const extra = d.advice === "short" && isNum(d.outdoor_temperature) ? tr.advice.outside(Math.round(d.outdoor_temperature)) : "";
+  return `<div class="advice">${esc(base + extra)}</div>`;
 }
 
 function where(loc) {
@@ -357,6 +373,7 @@ class AirQualitySummaryCard extends HTMLElement {
         ${scoreBox(code, scoreText(d))}
         <div><div class="label">${esc(gradeLabel(hass, code))}</div><div class="sub">${esc(sub)}</div></div>
       </div>
+      ${adviceLine(tr, d)}
       <div class="section">${esc(tr.affects)}</div>
       <div class="rows">${rows}</div>
       ${days ? `<div class="section">${esc(tr.days)}</div><div class="days">${days}</div>` : ""}`;

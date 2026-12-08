@@ -71,13 +71,46 @@
         "description": "Locațiile sunt listate pe pagina integrării; folosiți „Adaugă locație” acolo.",
         "data": {
           "radius": "Rază de căutare",
-          "show_panel": "Arată harta completă în bara laterală"
+          "show_panel": "Arată harta completă în bara laterală",
+          "clean_limit": "Limita pentru aer curat",
+          "temperature_entity": "Temperatura de afară (opțional)",
+          "cold_below": "Aerisire scurtă sub (°C)",
+          "hot_above": "Aerisire scurtă peste (°C)"
+        },
+        "data_description": {
+          "clean_limit": "Cea mai proastă notă care încă înseamnă aer curat.",
+          "temperature_entity": "Un senzor de temperatură sau o entitate meteo. Când e frig sau cald, sfatul este o aerisire scurtă."
         }
+      }
+    },
+    "error": {
+      "temperature_order": "Trebuie să fie mai mare decât valoarea pentru aerisire scurtă sub."
+    }
+  },
+  "selector": {
+    "clean_limit": {
+      "options": {
+        "1": "Bun",
+        "2": "Acceptabil",
+        "3": "Moderat"
       }
     }
   },
   "entity": {
+    "binary_sensor": {
+      "clean_air": {
+        "name": "Aer curat"
+      }
+    },
     "sensor": {
+      "advice": {
+        "name": "Sfat aerisire",
+        "state": {
+          "open": "Deschideți geamurile",
+          "short": "Aerisire scurtă",
+          "closed": "Țineți geamurile închise"
+        }
+      },
       "grade": {
         "name": "Calitatea aerului",
         "state": {

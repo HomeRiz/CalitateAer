@@ -24,6 +24,10 @@ from .const import (
     CONF_RADIUS,
     CONF_USERNAME,
     CONF_ADD_NEW,
+    CONF_CLEAN_LIMIT,
+    CONF_COLD_BELOW,
+    CONF_HOT_ABOVE,
+    CONF_TEMPERATURE_ENTITY,
     CONF_ENTITY_ID,
     CONF_LOCATIONS,
     CONF_PINS,
@@ -33,10 +37,15 @@ from .const import (
     CONF_NAME,
     CONF_SHOW_PANEL,
     SUBENTRY_LOCATION,
+    DEFAULT_CLEAN_LIMIT,
+    DEFAULT_COLD_BELOW,
+    DEFAULT_HOT_ABOVE,
     DEFAULT_RADIUS,
     DOMAIN,
     MAX_RADIUS,
+    MAX_TEMPERATURE,
     MIN_RADIUS,
+    MIN_TEMPERATURE,
     PLACE_DOMAINS,
     NAME,
 )
@@ -46,6 +55,15 @@ def _radius_selector():
     return selector.NumberSelector(
         selector.NumberSelectorConfig(
             min=MIN_RADIUS, max=MAX_RADIUS, step=5, unit_of_measurement="km",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
+
+
+def _temperature_selector():
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=MIN_TEMPERATURE, max=MAX_TEMPERATURE, step=1, unit_of_measurement="°C",
             mode=selector.NumberSelectorMode.BOX,
         )
     )
@@ -238,16 +256,43 @@ class AirQualityOptionsFlow(OptionsFlowWithReload):
 
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         entry = self.config_entry
-        if user_input is not None:
-            return self.async_create_entry(
-                data={CONF_RADIUS: int(user_input[CONF_RADIUS]), CONF_SHOW_PANEL: bool(user_input[CONF_SHOW_PANEL])}
-            )
+        errors = {}
+        if user_input is not None and int(user_input[CONF_COLD_BELOW]) >= int(user_input[CONF_HOT_ABOVE]):
+            errors[CONF_HOT_ABOVE] = "temperature_order"
+        elif user_input is not None:
+            options = {key: value for key, value in entry.options.items() if key != CONF_TEMPERATURE_ENTITY}
+            options.update({
+                CONF_RADIUS: int(user_input[CONF_RADIUS]),
+                CONF_SHOW_PANEL: bool(user_input[CONF_SHOW_PANEL]),
+                CONF_CLEAN_LIMIT: int(user_input[CONF_CLEAN_LIMIT]),
+                CONF_COLD_BELOW: int(user_input[CONF_COLD_BELOW]),
+                CONF_HOT_ABOVE: int(user_input[CONF_HOT_ABOVE]),
+            })
+            if user_input.get(CONF_TEMPERATURE_ENTITY):
+                options[CONF_TEMPERATURE_ENTITY] = user_input[CONF_TEMPERATURE_ENTITY]
+            return self.async_create_entry(data=options)
+        temperature = entry.options.get(CONF_TEMPERATURE_ENTITY)
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema({
                 vol.Required(CONF_RADIUS, default=entry.options.get(CONF_RADIUS, DEFAULT_RADIUS)): _radius_selector(),
                 vol.Required(CONF_SHOW_PANEL, default=entry.options.get(CONF_SHOW_PANEL, True)): selector.BooleanSelector(),
+                vol.Required(
+                    CONF_CLEAN_LIMIT, default=str(entry.options.get(CONF_CLEAN_LIMIT, DEFAULT_CLEAN_LIMIT))
+                ): selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=["1", "2", "3"], mode=selector.SelectSelectorMode.DROPDOWN, translation_key="clean_limit",
+                )),
+                vol.Optional(
+                    CONF_TEMPERATURE_ENTITY, description={"suggested_value": temperature} if temperature else None
+                ): selector.EntitySelector(selector.EntitySelectorConfig(filter=[{"domain": "sensor", "device_class": "temperature"}, {"domain": "weather"}])),
+                vol.Required(
+                    CONF_COLD_BELOW, default=entry.options.get(CONF_COLD_BELOW, DEFAULT_COLD_BELOW)
+                ): _temperature_selector(),
+                vol.Required(
+                    CONF_HOT_ABOVE, default=entry.options.get(CONF_HOT_ABOVE, DEFAULT_HOT_ABOVE)
+                ): _temperature_selector(),
             }),
+            errors=errors,
         )
 
 

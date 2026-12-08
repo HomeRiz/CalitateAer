@@ -71,13 +71,46 @@
         "description": "Locations are listed on the integration page; use \"Add location\" there.",
         "data": {
           "radius": "Search radius",
-          "show_panel": "Show the full map in the sidebar"
+          "show_panel": "Show the full map in the sidebar",
+          "clean_limit": "Clean air limit",
+          "temperature_entity": "Outdoor temperature (optional)",
+          "cold_below": "Short airing below (°C)",
+          "hot_above": "Short airing above (°C)"
+        },
+        "data_description": {
+          "clean_limit": "The worst grade that still counts as clean air.",
+          "temperature_entity": "A temperature sensor or weather entity. When it is cold or hot, the advice is a short airing."
         }
+      }
+    },
+    "error": {
+      "temperature_order": "Must be higher than the short airing below value."
+    }
+  },
+  "selector": {
+    "clean_limit": {
+      "options": {
+        "1": "Good",
+        "2": "Acceptable",
+        "3": "Moderate"
       }
     }
   },
   "entity": {
+    "binary_sensor": {
+      "clean_air": {
+        "name": "Clean air"
+      }
+    },
     "sensor": {
+      "advice": {
+        "name": "Airing advice",
+        "state": {
+          "open": "Open the windows",
+          "short": "Short airing",
+          "closed": "Keep the windows closed"
+        }
+      },
       "grade": {
         "name": "Air quality",
         "state": {

@@ -4,6 +4,7 @@ import time
 import pytest
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -283,3 +284,62 @@ async def test_sidebar_page_follows_option(hass: HomeAssistant, api):
     assert entry.options["radius"] == 50
     assert "calitate-aer" not in hass.data["frontend_panels"]
     assert hass.states.get("sensor.test_home_air_quality").state == "bad"
+
+
+async def test_clean_air_and_advice_follow_temperature_sensor(hass: HomeAssistant, api):
+    entry = await _loaded(hass)
+    [place_id] = entry.subentries
+    registry = er.async_get(hass)
+    clean = registry.async_get_entity_id("binary_sensor", DOMAIN, f"{entry.entry_id}_{place_id}_clean_air")
+    advice = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{place_id}_advice")
+    assert clean is not None and advice is not None
+    assert hass.states.get(clean).state == "off"
+    assert hass.states.get(clean).attributes["grade"] == 4
+    assert hass.states.get(advice).state == "closed"
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {
+        "radius": 100000, "show_panel": True, "clean_limit": "3", "temperature_entity": "sensor.outside",
+        "cold_below": 10, "hot_above": 28,
+    })
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert entry.options["temperature_entity"] == "sensor.outside"
+
+    hass.states.async_set("sensor.outside", "3")
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.outdoor_temperature() == 3.0
+    assert coordinator.advice({"grade": {"code": 2}}) == {
+        "clean_air": True, "advice": "short", "outdoor_temperature": 3.0,
+    }
+    assert hass.states.get(advice).attributes["outdoor_temperature"] == 3.0
+    assert hass.states.get(advice).attributes["cold_below"] == 10
+
+    hass.states.async_set("sensor.outside", "20")
+    await hass.async_block_till_done()
+    assert hass.states.get(advice).attributes["outdoor_temperature"] == 20.0
+    assert coordinator.advice({"grade": {"code": 2}})["advice"] == "open"
+
+
+async def test_outdoor_temperature_units_order_and_clearing(hass: HomeAssistant, api):
+    entry = await _loaded(hass)
+    hass.states.async_set("weather.home", "sunny", {"temperature": 50, "temperature_unit": "°F"})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    base = {"radius": 100000, "show_panel": True, "clean_limit": "3", "temperature_entity": "weather.home"}
+    bad = await hass.config_entries.options.async_configure(result["flow_id"], {**base, "cold_below": 20, "hot_above": 20})
+    assert bad["type"] == "form" and bad["errors"] == {"hot_above": "temperature_order"}
+    done = await hass.config_entries.options.async_configure(result["flow_id"], {**base, "cold_below": 12, "hot_above": 28})
+    assert done["type"] == "create_entry"
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert coordinator.outdoor_temperature() == 10.0
+    assert coordinator.advice({"grade": {"code": 1}})["advice"] == "short"
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(result["flow_id"], {
+        "radius": 100000, "show_panel": True, "clean_limit": "3", "cold_below": 12, "hot_above": 28,
+    })
+    await hass.async_block_till_done()
+    assert "temperature_entity" not in entry.options
+    assert entry.runtime_data.outdoor_temperature() is None

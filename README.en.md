@@ -24,6 +24,7 @@ A Home Assistant integration that shows the air quality for your places, based o
 - [Locations](#locations)
 - [Cards](#cards)
 - [Sensors](#sensors)
+- [Automations](#automations)
 - [How the score is calculated](#how-the-score-is-calculated)
 - [Data updates](#data-updates)
 - [Legal and data notes](#legal-and-data-notes)
@@ -33,7 +34,7 @@ A Home Assistant integration that shows the air quality for your places, based o
 
 ## What it does
 
-- Official RNMCA grade from 1 to 6 for every location: 1 Good, 2 Fair, 3 Moderate, 4 Poor, 5 Very poor, 6 Extremely poor, plus `~` insufficient data and `-` no data.
+- Official RNMCA grade from 1 to 6 for every location: 1 Good, 2 Acceptable, 3 Moderate, 4 Bad, 5 Very bad, 6 Extremely bad, plus `~` insufficient data and `-` no data.
 - A decimal score (for example 3.2) estimated from the nearest stations, with the pollutant that matters most.
 - The last 7 days and the trend (improved, unchanged, worse).
 - A map of every station in Romania; click a station to see its indexes, details and charts.
@@ -85,7 +86,7 @@ Credentials are personal and non-transferable. See [TERMS_AND_CONDITIONS.md](TER
    - **Add a new location:** tick it and press Submit to add a place that does not exist in Home Assistant, by **GPS coordinates** or by a **pin on the map**. After saving you return to the same page, with your choices kept and the new location ticked.
 3. Press **Submit** to finish.
 
-**Options** (the integration's cog): search radius (no limit by default) and showing the full map in the sidebar.
+**Options** (the integration's cog): search radius (no limit by default), showing the full map in the sidebar, the clean air limit (Good, Acceptable or Moderate), an outdoor temperature sensor or weather entity (optional) and the temperatures below and above which the advice becomes a short airing (10 °C and 28 °C by default).
 
 ## Locations
 
@@ -136,10 +137,33 @@ For every location:
 | **Air quality** | The overall grade. Attributes hold the score, the stations used, the pollutants and the last days. |
 | **Air quality trend** | Improved, unchanged or worse: today compared with yesterday. |
 | **PM2.5, PM10, NO2, O3, SO2** | The estimated pollutant value for the location. Attributes list the stations and the weight of each. |
+| **Clean air** | On when the grade is at most the chosen limit (Moderate by default), off when the air is Bad or worse. Unavailable when there is no data. |
+| **Airing advice** | Open the windows, Short airing (clean air, but cold or hot outside) or Keep the windows closed. |
 
 Sensor names follow the Home Assistant server language (Settings → System → General).
 
 <img src="images/sensors.png" width="600" alt="The sensors of a location" />
+
+## Automations
+
+The **Clean air** sensor can open or close a window, start or stop an air recovery unit, or send a notification. Example that closes the window and stops ventilation when the air is no longer clean:
+
+```yaml
+alias: Close the window when the air is not clean
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.home_clean_air
+    to: "off"
+actions:
+  - action: cover.close_cover
+    target:
+      entity_id: cover.bedroom_window
+  - action: fan.turn_off
+    target:
+      entity_id: fan.air_recovery
+```
+
+The summary card also shows the airing advice under the score, for example "Clean air, open the windows briefly, it is 3°C outside".
 
 ## How the score is calculated
 

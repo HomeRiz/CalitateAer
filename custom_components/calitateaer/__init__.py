@@ -22,7 +22,7 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
-    CARDS_URL,
+    CARDS_FILE,
     CONF_ENTITY_ID,
     CONF_LATITUDE,
     CONF_LONGITUDE,
@@ -31,7 +31,7 @@ from .const import (
     PANEL_PATH,
     PANEL_TAG,
     PANEL_TITLE,
-    PANEL_URL,
+    PANEL_FILE,
     PLACE_DOMAINS,
     STATIC_URL,
     SUBENTRY_LOCATION,
@@ -40,7 +40,7 @@ from . import model
 from .coordinator import AirQualityCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-PLATFORMS = [Platform.SENSOR]
+PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 DATA_STATIC = f"{DOMAIN}_static"
@@ -59,6 +59,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
     coordinator.track_places()
+    coordinator.track_temperature()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await _register_frontend(hass, entry)
     _reload_on_location_change(hass, entry)
@@ -97,12 +98,12 @@ async def _register_frontend(hass: HomeAssistant, entry: ConfigEntry) -> None:
         lambda: max(path.stat().st_mtime_ns for path in FRONTEND_DIR.glob("*.js"))
     )
     if not hass.data.get(DATA_STATIC):
-        hass.data[DATA_STATIC] = True
+        hass.data[DATA_STATIC] = version
         from homeassistant.components.frontend import add_extra_js_url
         from homeassistant.components.http import StaticPathConfig
 
-        await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, str(FRONTEND_DIR), False)])
-        add_extra_js_url(hass, f"{CARDS_URL}?v={version}")
+        await hass.http.async_register_static_paths([StaticPathConfig(f"{STATIC_URL}/{version}", str(FRONTEND_DIR), True)])
+        add_extra_js_url(hass, f"{STATIC_URL}/{version}/{CARDS_FILE}")
 
     if entry.options.get(CONF_SHOW_PANEL, True) and not hass.data.get(DATA_PANEL):
         from homeassistant.components import panel_custom
@@ -111,7 +112,7 @@ async def _register_frontend(hass: HomeAssistant, entry: ConfigEntry) -> None:
             hass,
             frontend_url_path=PANEL_PATH,
             webcomponent_name=PANEL_TAG,
-            module_url=f"{PANEL_URL}?v={version}",
+            module_url=f"{STATIC_URL}/{hass.data[DATA_STATIC]}/{PANEL_FILE}",
             sidebar_title=PANEL_TITLE,
             sidebar_icon="mdi:weather-hazy",
             require_admin=False,

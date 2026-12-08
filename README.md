@@ -24,6 +24,7 @@ Integrare Home Assistant care arată calitatea aerului pentru locurile tale, pe 
 - [Locații](#locații)
 - [Carduri](#carduri)
 - [Senzori](#senzori)
+- [Automatizări](#automatizări)
 - [Cum se calculează scorul](#cum-se-calculează-scorul)
 - [Actualizarea datelor](#actualizarea-datelor)
 - [Note legale și despre date](#note-legale-și-despre-date)
@@ -83,7 +84,7 @@ Datele de acces sunt personale și netransmisibile. Detalii în [TERMS_AND_CONDI
    - **Adaugă o locație nouă:** bifați și apăsați Trimite pentru a adăuga un loc care nu există în Home Assistant, prin **coordonate GPS** sau printr-un **punct pe hartă**. După salvare reveniți pe aceeași pagină, cu alegerile păstrate și locația nouă bifată.
 3. Apăsați **Trimite** ca să terminați.
 
-**Opțiuni** (rotița integrării): raza de căutare (implicit fără limită) și afișarea hărții complete în bara laterală.
+**Opțiuni** (rotița integrării): raza de căutare (implicit fără limită), afișarea hărții complete în bara laterală, limita pentru aer curat (Bun, Acceptabil sau Moderat), un senzor de temperatură de afară sau o entitate meteo (opțional) și temperaturile sub și peste care sfatul devine aerisire scurtă (implicit 10 °C și 28 °C).
 
 ## Locații
 
@@ -134,10 +135,33 @@ Pentru fiecare locație:
 | **Calitatea aerului** | Nota generală. Atributele conțin scorul, stațiile folosite, poluanții și ultimele zile. |
 | **Tendința calității aerului** | S-a îmbunătățit, la fel sau s-a înrăutățit: azi față de ieri. |
 | **PM2.5, PM10, NO2, O3, SO2** | Valoarea estimată a poluantului pentru locație. Atributele arată stațiile și ponderea fiecăreia. |
+| **Aer curat** | Pornit când nota este cel mult limita aleasă (implicit Moderat), oprit când aerul este Rău sau mai prost. Indisponibil când lipsesc datele. |
+| **Sfat aerisire** | Deschideți geamurile, Aerisire scurtă (aer curat, dar afară e frig sau cald) sau Țineți geamurile închise. |
 
 Numele senzorilor urmează limba serverului Home Assistant (Configurare → Sistem → General).
 
 <img src="images/sensors.png" width="600" alt="Senzorii unei locații" />
+
+## Automatizări
+
+Senzorul **Aer curat** poate deschide sau închide un geam, porni sau opri o recuperare de căldură, sau trimite o notificare. Exemplu care închide geamul și oprește ventilația când aerul nu mai este curat:
+
+```yaml
+alias: Închide geamul când aerul nu e curat
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.acasa_aer_curat
+    to: "off"
+actions:
+  - action: cover.close_cover
+    target:
+      entity_id: cover.geam_dormitor
+  - action: fan.turn_off
+    target:
+      entity_id: fan.recuperator
+```
+
+Cardul rezumat arată și sfatul de aerisire sub scor, de exemplu „Aer curat, aerisiți scurt, afară sunt 3°C”.
 
 ## Cum se calculează scorul
 

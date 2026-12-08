@@ -766,6 +766,18 @@ def symbol(code) -> str:
     return str(code) if code in GRADE_KEYS else ("~" if code == INSUFFICIENT else "-")
 
 
+def airing_advice(code, limit, temperature, cold_below, hot_above) -> dict:
+    if code not in GRADE_KEYS:
+        return {"clean_air": None, "advice": None}
+    if code > limit:
+        return {"clean_air": False, "advice": "closed"}
+    cold_or_hot = (
+        isinstance(temperature, (int, float)) and not isinstance(temperature, bool)
+        and (temperature < cold_below or temperature > hot_above)
+    )
+    return {"clean_air": True, "advice": "short" if cold_or_hot else "open"}
+
+
 def summary(place: dict) -> dict:
     """Score, what drives it and the recent days for an evaluated place."""
     grade = place.get("grade") or {}

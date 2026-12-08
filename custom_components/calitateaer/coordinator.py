@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 from datetime import timedelta
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import UnitOfTemperature
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import model
 from .api import ApiError, AuthError, RnmcaApi, locations_data
@@ -17,11 +21,18 @@ from .const import (
     CONF_PASSWORD,
     CONF_RADIUS,
     CONF_USERNAME,
+    CONF_CLEAN_LIMIT,
+    CONF_COLD_BELOW,
+    CONF_HOT_ABOVE,
+    CONF_TEMPERATURE_ENTITY,
     CONF_ENTITY_ID,
     CONF_LATITUDE,
     CONF_LONGITUDE,
     SUBENTRY_LOCATION,
     CONFIG_MAX_AGE_SECONDS,
+    DEFAULT_CLEAN_LIMIT,
+    DEFAULT_COLD_BELOW,
+    DEFAULT_HOT_ABOVE,
     DEFAULT_RADIUS,
     DOMAIN,
     MIN_FETCH_SECONDS,
@@ -56,6 +67,48 @@ class AirQualityCoordinator(DataUpdateCoordinator):
     @property
     def attribution(self) -> str:
         return attribution(self.hass.config.language)
+
+    def _option_number(self, key: str, default: int) -> int:
+        try:
+            return int(self.entry.options.get(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    def clean_limit(self) -> int:
+        return min(max(self._option_number(CONF_CLEAN_LIMIT, DEFAULT_CLEAN_LIMIT), 1), 3)
+
+    def cold_below(self) -> int:
+        return self._option_number(CONF_COLD_BELOW, DEFAULT_COLD_BELOW)
+
+    def hot_above(self) -> int:
+        return self._option_number(CONF_HOT_ABOVE, DEFAULT_HOT_ABOVE)
+
+    def outdoor_temperature(self) -> float | None:
+        entity_id = self.entry.options.get(CONF_TEMPERATURE_ENTITY)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            return None
+        if entity_id.startswith("weather."):
+            raw, unit = state.attributes.get("temperature"), state.attributes.get("temperature_unit")
+        else:
+            raw, unit = state.state, state.attributes.get("unit_of_measurement")
+        try:
+            value = float(raw)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(value):
+            return None
+        if unit in (UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
+            value = TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+        return round(value, 1)
+
+    def advice(self, place: dict) -> dict:
+        temperature = self.outdoor_temperature()
+        result = model.airing_advice(
+            (place.get("grade") or {}).get("code"),
+            self.clean_limit(), temperature, self.cold_below(), self.hot_above(),
+        )
+        return {**result, "outdoor_temperature": temperature}
 
     def locations(self) -> list:
         """Saved locations (config subentries) in the order they were added."""
@@ -206,12 +259,22 @@ class AirQualityCoordinator(DataUpdateCoordinator):
 
     def summary(self, place: dict) -> dict:
         """What the summary card and the grade sensor show for a place."""
-        return model.summary(place)
+        return {**model.summary(place), **self.advice(place)}
+
+    def track_temperature(self) -> None:
+        """Refresh the advice when the outdoor temperature entity changes (no API call)."""
+        entity_id = self.entry.options.get(CONF_TEMPERATURE_ENTITY)
+        if not entity_id:
+            return
+
+        @callback
+        def _changed(event) -> None:
+            self.async_update_listeners()
+
+        self.entry.async_on_unload(async_track_state_change_event(self.hass, [entity_id], _changed))
 
     def track_places(self) -> None:
         """Recompute (no API call) when a tracked person or phone moves."""
-        from homeassistant.helpers.event import async_track_state_change_event
-
         movers = [
             sub.data[CONF_ENTITY_ID] for sub in self.locations()
             if sub.data.get(CONF_ENTITY_ID) and not sub.data[CONF_ENTITY_ID].startswith("zone.")
@@ -220,6 +283,7 @@ class AirQualityCoordinator(DataUpdateCoordinator):
             return
         self._positions = {}
 
+        @callback
         def _moved(event) -> None:
             new = event.data.get("new_state")
             if new is None or not self.config:
